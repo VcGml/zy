@@ -114,10 +114,13 @@ async function run() {
 
   // 3) 浏览会员中心
   await step("浏览会员中心", W + "/music-vip-membership/client/vip/info", {});
+  await sleep(15); // 会员中心需浏览15秒
+  await step("浏览会员中心(满15s)", W + "/music-vip-membership/client/vip/info", {});
 
   // 4) 分享歌曲/歌单 + 发布动态（分享歌单后删除动态）
   const playlistId = CFG.playlist || "3778678"; // 默认热歌榜，可用 argument playlist= 覆盖
   await step("分享歌单", W + "/share/friends/resource", { type: "playlist", msg: "每日分享", id: playlistId });
+  await step("分享歌曲", W + "/share/friends/resource", { type: "song", msg: "分享歌曲", id: CFG.song || "65528" });
   const ev = await step("发布动态", W + "/share/friends/resource", { type: "playlist", msg: "今日分享", id: playlistId });
   const eventId = ev && ev.event && (ev.event.id || ev.event.eventId);
   if (eventId && CFG.keepEvent !== 1) {
@@ -164,6 +167,31 @@ async function run() {
       await sleep(1);
     }
   } catch (e) { lines.push("任务列表 失败 " + e.message); }
+
+
+  // 5.6) 探索小众歌曲：每日10首，每首上报30s
+  for (let i = 0; i < 10; i++) {
+    try {
+      await weapiPost(auth, W + "/feedback/weblog", { logs: JSON.stringify([{ action: "play", json: { id: 65528 + i, type: "song", time: 30, end: "playend", source: "yunbei_explore", mainsite: 1 } }]) });
+    } catch (e) {}
+    await sleep(1);
+  }
+  lines.push("探索小众歌曲 已上报10首");
+
+  // 5.7) 活动类任务（预约/刮刮乐/翻卡/扭蛋/红包雨/开箱）：用任务自带链接触发，并记录字段供适配
+  try {
+    const all2 = await weapiPost(auth, W + "/usertool/task/list/all", {});
+    const tasks2 = Array.isArray(all2.data) ? all2.data : [];
+    for (const t of tasks2) {
+      const name = t.taskName || t.name || t.title || "";
+      if (!/预约|刮刮乐|翻卡|扭蛋|红包雨|开箱|宝箱/.test(name)) continue;
+      const url = t.actionUrl || t.url || t.link || t.jumpUrl || "";
+      lines.push(name + " 字段:" + Object.keys(t).join(",") + (url ? " url=" + url : ""));
+      if (url && /^https?:/.test(url)) {
+        try { await apiGet(auth, url); lines.push("  已访问活动页"); } catch (e) { lines.push("  访问失败 " + e.message); }
+      }
+    }
+  } catch (e) { lines.push("活动任务 失败 " + e.message); }
 
   // 6) 领取所有可领云贝
   await sleep(2);
