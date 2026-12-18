@@ -56,12 +56,12 @@ async function publishReview(auth, work) {
   if (!work || !work.resourceId) return " 歌曲评论失败 无歌曲ID";
   if (songCommentedList().indexOf(songCommentedId(work.resourceId)) >= 0) return " 歌曲评论已发过";
   const checkToken = cookieVal(auth.cookie, "WM_NIKE");
-  if (!checkToken) return " 歌曲评论失败 无WM_NIKE需打开App重新捕获";
   try {
     const content = nextReview();
-    const cr = await eapiPost(auth, "/api/resource/comments/add", {
-      threadId: "R_SO_4_" + work.resourceId, content, checkToken,
-    });
+    // iOS App 不下发 WM_NIKE；weapi 通道无需 checkToken 也可发（00:17 实测评论已发）
+    const payload = { threadId: "R_SO_4_" + work.resourceId, content };
+    if (checkToken) payload.checkToken = checkToken;
+    const cr = await weapiPost(auth, "https://music.163.com/weapi/resource/comments/add", payload);
     if (cr.code === 8821) throw new Error("乐评需要行为验证码(8821)，已停止");
     if (cr.code === 200) {
       const cid = cr.comment && (cr.comment.commentId || cr.comment.id);
