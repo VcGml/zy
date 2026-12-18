@@ -81,10 +81,10 @@ async function main() {
   } catch (e) { console.log("role check: " + e); }
 
   // 2) 签到（登录音乐人中心）
-  const sign = await eapi(cookie, "/api/creator/user/access", {});
+  const sign = await api(cookie, "/api/creator/user/access", {});
   if (sign.code === 200) lines.push("签到成功");
   else if (sign.code === 301) { notify("Cookie 已失效", "请打开网易云音乐 App 重新捕获 Cookie"); return done(); }
-  else lines.push(`签到返回 code=${sign.code}${sign.message || sign.msg ? " " + (sign.message || sign.msg) : ""}`);
+  else lines.push(`签到失败 code=${sign.code} ${sign.message || sign.msg || ""} via=${sign._via || "eapi"}${sign._eapiCode ? " eapiCode=" + sign._eapiCode : ""}`);
 
   // 3) 拉任务并领取云豆
   let claimed = 0, claimFail = 0;
@@ -95,7 +95,7 @@ async function main() {
     "/api/nmusician/workbench/mission/un/obtain/mission/list/get",
   ]) {
     let resp;
-    try { resp = await eapi(cookie, path, {}); } catch (e) { console.log(path + ": " + e); continue; }
+    try { resp = await api(cookie, path, {}); } catch (e) { console.log(path + ": " + e); continue; }
     const tasks = extractTasks(resp);
     for (const t of tasks) {
       const id = t.userMissionId, period = t.period;
@@ -105,7 +105,7 @@ async function main() {
       seen[key] = 1;
       if (!isClaimable(t)) continue;
       try {
-        const r = await eapi(cookie, "/api/nmusician/workbench/mission/reward/obtain/new",
+        const r = await api(cookie, "/api/nmusician/workbench/mission/reward/obtain/new",
           { userMissionId: String(id), period: String(period) });
         if (r.code === 200) { claimed++; lines.push(`已领云豆：${t.name || t.title || id}${t.rewardWorth ? " +" + t.rewardWorth : ""}`); }
         else { claimFail++; console.log(`obtain ${key} code=${r.code} ${r.message || r.msg || ""}`); }
@@ -177,6 +177,103 @@ function eapi(cookie, apiPath, payload) {
       catch (e) { reject(new Error("响应非 JSON: " + String(respBody).slice(0, 120))); }
     });
   });
+}
+
+
+/* eapi 失败时回退 weapi（ncmm 同时包含两套接口） */
+async function api(cookie, apiPath, payload) {
+  let first;
+  try { first = await eapi(cookie, apiPath, payload); } catch (e) { first = { code: -1, message: String(e) }; }
+  if (first.code === 200) { first._via = "eapi"; return first; }
+  if (apiPath.indexOf("un/obtain") >= 0) return first;
+  try {
+    const second = await weapi(cookie, apiPath, payload);
+    second._via = "weapi";
+    second._eapiCode = first.code;
+    return second;
+  } catch (e) {
+    console.log("weapi fallback: " + e);
+    return first;
+  }
+}
+
+function weapi(cookie, apiPath, payload) {
+  const csrf = (cookie.match(/__csrf=([^;]+)/) || [])[1] || "";
+  const body = Object.assign({}, payload, { csrf_token: csrf });
+  const enc = weapiEncrypt(JSON.stringify(body));
+  const url = "https://music.163.com/weapi" + apiPath.replace(/^\/api/, "") +
+    "?csrf_token=" + encodeURIComponent(csrf);
+  return new Promise((resolve, reject) => {
+    $httpClient.post({
+      url,
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "Cookie": cookie,
+        "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "Referer": "https://music.163.com/",
+      },
+      body: "params=" + encodeURIComponent(enc.params) + "&encSecKey=" + encodeURIComponent(enc.encSecKey),
+      timeout: 20,
+    }, (err, resp, respBody) => {
+      if (err) return reject(new Error(String(err)));
+      try { resolve(JSON.parse(respBody)); }
+      catch (e) { reject(new Error("weapi 响应非 JSON: " + String(respBody).slice(0, 120))); }
+    });
+  });
+}
+
+const WEAPI_MODULUS = "00e0b509f6259df8642dbc35662901477df22677ec152b5ff68ace615bb7b725152b3ab17a876aea8a5aa76d2e417629ec4ee341f56135fccf695280104e0312ecbda92557c93870114af6c9d05c4f7f0c3685b7a46bee255932575cce10b424d813cfe4875d3e82047b97ddef52741d546b8e289dc6935b3ece0462db0a22b8e7";
+
+function weapiEncrypt(text) {
+  const chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+  let secret = "";
+  for (let i = 0; i < 16; i++) secret += chars[Math.floor(Math.random() * chars.length)];
+  const iv = utf8Bytes("0102030405060708");
+  const first = base64Encode(aesCbcEncrypt(utf8Bytes(text), utf8Bytes("0CoJUm6Qyw8W8jud"), iv));
+  const params = base64Encode(aesCbcEncrypt(utf8Bytes(first), utf8Bytes(secret), iv));
+  const reversedHex = utf8Bytes(secret.split("").reverse().join(""))
+    .map((b) => (b < 16 ? "0" : "") + b.toString(16)).join("");
+  const enc = modPow(BigInt("0x" + reversedHex), 65537n, BigInt("0x" + WEAPI_MODULUS))
+    .toString(16).padStart(256, "0");
+  return { params, encSecKey: enc };
+}
+
+function modPow(base, exp, mod) {
+  let result = 1n;
+  base %= mod;
+  while (exp > 0n) {
+    if (exp & 1n) result = (result * base) % mod;
+    exp >>= 1n;
+    base = (base * base) % mod;
+  }
+  return result;
+}
+
+function aesCbcEncrypt(dataBytes, keyBytes, ivBytes) {
+  const roundKeys = aesKeyExpand(keyBytes);
+  const pad = 16 - (dataBytes.length % 16);
+  const data = dataBytes.concat(new Array(pad).fill(pad));
+  const out = [];
+  let prev = ivBytes.slice();
+  for (let i = 0; i < data.length; i += 16) {
+    const block = data.slice(i, i + 16).map((b, j) => b ^ prev[j]);
+    prev = aesEncryptBlock(block, roundKeys);
+    out.push.apply(out, prev);
+  }
+  return out;
+}
+
+function base64Encode(bytes) {
+  const table = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 3) {
+    const a = bytes[i], b = bytes[i + 1], c = bytes[i + 2];
+    out += table[a >> 2];
+    out += table[((a & 3) << 4) | ((b || 0) >> 4)];
+    out += b === undefined ? "=" : table[((b & 15) << 2) | ((c || 0) >> 6)];
+    out += c === undefined ? "=" : table[c & 63];
+  }
+  return out;
 }
 
 /* ---------------- 工具：UTF-8 / Hex ---------------- */
@@ -309,5 +406,5 @@ function aesEcbEncrypt(dataBytes, keyBytes) {
 
 // 本地测试导出（Surge 环境忽略）
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { md5, aesEcbEncrypt, utf8Bytes, bytesToHex };
+  module.exports = { md5, aesEcbEncrypt, aesCbcEncrypt, weapiEncrypt, utf8Bytes, bytesToHex };
 }
