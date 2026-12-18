@@ -16,16 +16,19 @@ const KEY_U = "PARTNER_MUSIC_U";
 const KEY_CSRF = "PARTNER_CSRF";
 const TITLE = "音乐合伙人";
 const HOST = "https://interface.music.163.com";
-const COMMENTS = [
-  "旋律很抓耳，越听越有感觉，值得循环。",
-  "编曲层次丰富，人声和伴奏融合得很好。",
-  "副歌部分很有记忆点，情绪表达到位。",
-  "整体完成度很高，细节处理得很用心。",
-  "节奏舒服，听完心情都变好了。",
-  "歌词写得不错，很有画面感。",
-  "音色很有辨识度，是一首耐听的歌。",
-  "前奏一响就被吸引住了，好听。",
-];
+const COMMENT_OPEN = ["旋律很抓耳","编曲层次丰富","副歌很有记忆点","整体完成度很高","节奏很舒服","人声质感不错","前奏一响就被吸引","这首的氛围感拉满","越听越有味道","制作很精良","和声处理得细腻","鼓点恰到好处","歌词写得很走心","转音处理得很自然","尾奏收得漂亮"];
+const COMMENT_MID = ["人声和伴奏融合得很好","情绪表达到位","细节处理得很用心","听完心情都变好了","很有画面感","层次递进很自然","音色辨识度很高","编排不落俗套","情感浓度刚刚好","旋律线条很流畅","低音部分很稳","高音部分很亮","节奏律动感强","意境营造得好","完成度超出预期"];
+const COMMENT_END = ["值得循环。","已经加入歌单。","推荐给朋友了。","会再多听几遍。","期待后续作品。","听完意犹未尽。","适合单曲循环。","越品越有感觉。","是一首耐听的歌。","给个好评。"];
+const _usedComments = new Set();
+function nextComment() {
+  for (let i = 0; i < 50; i++) {
+    const c = COMMENT_OPEN[Math.floor(Math.random()*COMMENT_OPEN.length)] + "，" +
+              COMMENT_MID[Math.floor(Math.random()*COMMENT_MID.length)] + "，" +
+              COMMENT_END[Math.floor(Math.random()*COMMENT_END.length)];
+    if (!_usedComments.has(c)) { _usedComments.add(c); return c; }
+  }
+  return COMMENT_OPEN[Date.now() % COMMENT_OPEN.length] + "，不错的一首歌。";
+}
 
 const isPanel = typeof $argument === "string" && ($argument.indexOf("panel") >= 0 || $argument.indexOf("manual") >= 0);
 const CFG = parseCfg(typeof $argument === "string" ? $argument : "");
@@ -164,7 +167,7 @@ async function doWork(auth, work, taskId, isExtra, lines) {
     });
   } catch (e) { console.log("listen report: " + e); }
   await sleep(2);
-  const comment = CFG.comment ? COMMENTS[Math.floor(Math.random() * COMMENTS.length)] : "";
+  const comment = CFG.comment ? nextComment() : "";
   const tagSuffix = CFG.score <= 2 ? ["A-1", "B-1", "C-1", "D-1", "D-2"]
                                      : ["A-1", "A-2", "B-1", "C-1", "D-1", "D-2", "E-1", "E-2"];
   const payload = {
