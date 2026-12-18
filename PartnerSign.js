@@ -238,8 +238,8 @@ function markCommented(resourceId) {
 }
 
 /* 单独调用歌曲评论接口发留言（评分接口 syncComment 实测不落评论区）
-   评论间隔至少 20 秒；一旦 code=250 操作频繁，本次运行不再继续发评论，
-   避免越刷越封。 */
+   评论间隔至少 30 秒；code=250 操作频繁时等 90 秒对同一首重试一次，
+   仍失败则本次运行不再继续发评论，避免越刷越封。 */
 let _lastCommentAt = 0;
 let _commentRateLimited = false;
 async function postSongComment(auth, work, comment) {
@@ -247,12 +247,19 @@ async function postSongComment(auth, work, comment) {
   if (isCommented(work.resourceId)) return " 评论已发过";
   if (_commentRateLimited) return " 评论暂缓 code=250 操作频繁";
   try {
-    const waitMs = _lastCommentAt + 20000 - Date.now();
+    const waitMs = _lastCommentAt + 30000 - Date.now();
     if (_lastCommentAt && waitMs > 0) await sleep(Math.ceil(waitMs / 1000));
     _lastCommentAt = Date.now();
     let cr = await weapiPost(auth, "https://music.163.com/weapi/resource/comments/add", {
       threadId: "R_SO_4_" + work.resourceId, content: comment,
     });
+    if (cr.code === 250) {
+      await sleep(90);
+      _lastCommentAt = Date.now();
+      cr = await weapiPost(auth, "https://music.163.com/weapi/resource/comments/add", {
+        threadId: "R_SO_4_" + work.resourceId, content: comment,
+      });
+    }
     if (cr.code !== 200 && cr.code !== 8821 && cr.code !== 250) {
       const er = await eapiPost(auth, "/api/resource/comments/add", {
         threadId: "R_SO_4_" + work.resourceId, content: comment,
