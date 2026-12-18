@@ -306,19 +306,14 @@ async function run() {
 
 /* 合伙人歌曲推荐列表：尝试已知接口，提取歌曲 */
 async function getRecommendWorks(auth, lines) {
-  const paths = [
-    "/api/music/partner/recommend/work/list",
-    "/api/music/partner/recommend/list",
-    "/api/music/partner/daily/recommend/get",
-    "/api/music/partner/recommend/task/get",
-    "/api/music/partner/home/get",
-  ];
+  const paths = ["/xeapi/music/partner/home/get", "/api/music/partner/home/get"];
   for (const path of paths) {
     try {
       const r = await apiGet(auth, HOST + path);
       const works = extractWorks(r && r.data);
       if (r.code === 200 && works.length) return works;
-      lines.push("推荐列表 " + path.split("/").slice(-2).join("/") + " code=" + r.code + " 首=" + works.length);
+      lines.push("推荐列表 " + path + " code=" + r.code + " 首=" + works.length +
+        " 字段=" + (r.data && typeof r.data === "object" ? Object.keys(r.data).join(",") : typeof r.data));
     } catch (e) { lines.push("推荐列表失败 " + e.message); }
   }
   return [];
@@ -329,7 +324,7 @@ function extractWorks(data) {
     if (!v || typeof v !== "object") return;
     if (Array.isArray(v)) { v.forEach(walk); return; }
     const work = v.work || v;
-    const rid = work.resourceId || work.songId || (work.song && work.song.id);
+    const rid = work.resourceId || work.songId || work.id || (work.song && work.song.id);
     if (rid && (work.name || (work.song && work.song.name)))
       out.push({ resourceId: rid, name: work.name || work.song.name });
     Object.values(v).forEach(walk);
