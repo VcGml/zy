@@ -37,6 +37,7 @@ function parseCfg(arg) {
     extra: Math.min(15, Math.max(0, get("extra", 7))),
     wait: Math.min(30, Math.max(2, get("wait", 8))),
     comment: get("comment", 1) !== 0,
+    signOnly: arg.indexOf("signonly") >= 0,
   };
 }
 
@@ -105,6 +106,8 @@ async function run() {
       lines.push(name + " " + (r.code === 200 ? "成功" : r.code === -2 ? "今日已签" : "code=" + r.code));
     } catch (e) { lines.push(name + " 失败 " + e.message); }
   }
+
+  if (CFG.signOnly) return { ok: true, lines };
 
   // 2) 基础任务：听歌 + 评分 + 评论
   const daily = await apiGet(auth, HOST + "/api/music/partner/daily/task/get");
