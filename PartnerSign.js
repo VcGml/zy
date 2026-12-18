@@ -46,10 +46,11 @@ function cookieVal(cookie, name) {
 }
 async function publishReview(auth, work) {
   if (!work || !work.resourceId) return " 乐评失败 无歌曲ID";
+  const checkToken = cookieVal(auth.cookie, "WM_NIKE");
+  if (!checkToken) return " 乐评失败 无WM_NIKE需打开App重新捕获";
   try {
-    const cr = await weapiPost(auth, "https://music.163.com/weapi/resource/comments/add", {
-      threadId: "R_SO_4_" + work.resourceId, content: nextReview(),
-      checkToken: cookieVal(auth.cookie, "WM_NIKE"),
+    const cr = await eapiPost(auth, "/api/resource/comments/add", {
+      threadId: "R_SO_4_" + work.resourceId, content: nextReview(), checkToken,
     });
     if (cr.code === 8821) throw new Error("乐评需要行为验证码(8821)，已停止");
     return cr.code === 200 ? " 乐评已发"
