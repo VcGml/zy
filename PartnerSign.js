@@ -165,12 +165,14 @@ async function run() {
   } catch (e) { lines.push("发布带音乐笔记 失败 " + e.message); }
 
 
-  // 1.6) 黑胶乐签/会员签到（合并为一项，避免重复签到）
+  // 1.6) 黑胶乐签打卡：先调打卡接口，再查今日打卡详情确认
   try {
-    const vip = await weapiPost(auth, "https://music.163.com/weapi/music-vip-membership/client/vip/info", {});
-    const prize = await eapiPost(auth, "/api/vipnewcenter/app/level/user/checkin/month-prize/list", {});
-    const ok = (vip && vip.code) === 200 || (prize && prize.code) === 200;
-    lines.push("黑胶乐签/会员 " + (ok ? "已签到" : "code=" + (vip && vip.code)));
+    const sign = await weapiPost(auth, "https://music.163.com/weapi/vip-center-bff/task/sign", {});
+    const detail = await eapiPost(auth, "/api/vipnewcenter/app/level/user/checkin/history/detail",
+      { signDayTime: Date.now(), type: 1 });
+    const ok = sign.code === 200 && detail.code === 200;
+    lines.push("黑胶乐签/会员 " + (ok ? "已打卡" :
+      "未打卡 code=" + sign.code + "/" + detail.code + " " + (sign.message || sign.msg || detail.message || detail.msg || "")));
   } catch (e) { lines.push("黑胶乐签/会员 失败 " + e.message); }
 
   if (CFG.debug) {
