@@ -1,0 +1,14 @@
+#!name=歌曲推荐乐评测试
+#!desc=只测试：从合伙人歌曲推荐列表随机选3首发布乐评，间隔17秒。共用合伙人模块捕获的Cookie。
+#!category=网易云
+#!author=VcGml
+
+[Panel]
+推荐乐评测试 = script-name=推荐乐评_手动,update-interval=86400
+
+[Script]
+推荐乐评_获取Cookie = type=http-request,pattern=^https://([a-z0-9-]+\.)*music\.163\.com/,script-path=https://raw.githubusercontent.com/VcGml/zy/main/RecommendReview24.js,script-update-interval=0,timeout=10
+推荐乐评_手动 = type=generic,script-path=https://raw.githubusercontent.com/VcGml/zy/main/RecommendReview24.js,script-update-interval=0,timeout=300
+
+[MITM]
+hostname = %APPEND% *.music.163.com, music.163.com
