@@ -8,9 +8,9 @@
 
 [Script]
 音乐合伙人_获取Cookie = type=http-request,pattern=^https://((interface3?|interfacepc)\.music\.163\.com|music\.163\.com)/,script-path=https://raw.githubusercontent.com/VcGml/zy/main/PartnerSign.js,script-update-interval=0,timeout=10
-音乐合伙人_定时 = type=cron,cronexp="10 8 * * *",script-path=https://raw.githubusercontent.com/VcGml/zy/main/PartnerSign.js,script-update-interval=0,timeout=600,wake-system=1,argument=score=3&extra=7&wait=8&comment=1
-音乐合伙人_手动 = type=generic,script-path=https://raw.githubusercontent.com/VcGml/zy/main/PartnerSign.js,script-update-interval=0,timeout=600,argument=manual&score=3&extra=7&wait=8&comment=1
-音乐合伙人_面板 = type=generic,script-path=https://raw.githubusercontent.com/VcGml/zy/main/PartnerSign.js,script-update-interval=0,timeout=600,argument=panel&score=3&extra=7&wait=8&comment=1
+音乐合伙人_定时 = type=cron,cronexp="10 8 * * *",script-path=https://raw.githubusercontent.com/VcGml/zy/main/PartnerSign.js,script-update-interval=0,timeout=600,wake-system=1,argument=score=3&extra=3&wait=5&comment=1
+音乐合伙人_手动 = type=generic,script-path=https://raw.githubusercontent.com/VcGml/zy/main/PartnerSign.js,script-update-interval=0,timeout=600,argument=manual&score=3&extra=3&wait=5&comment=1
+音乐合伙人_面板 = type=generic,script-path=https://raw.githubusercontent.com/VcGml/zy/main/PartnerSign.js,script-update-interval=0,timeout=600,argument=panel&score=3&extra=3&wait=5&comment=1
 
 [MITM]
 hostname = %APPEND% interface.music.163.com, interface3.music.163.com, interfacepc.music.163.com, music.163.com
