@@ -290,7 +290,7 @@ async function run() {
 
 /* 合伙人歌曲推荐列表：尝试已知接口，提取歌曲 */
 async function getRecommendWorks(auth, lines) {
-  const paths = ["/api/music/partner/daily/task/get"];
+  const paths = ["/api/music/partner/rcmd/resource/list"];
   for (const path of paths) {
     try {
       const r = await apiGet(auth, HOST + path);
