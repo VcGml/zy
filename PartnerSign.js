@@ -133,11 +133,20 @@ async function run() {
         lines.push("红心歌曲共 " + ids.length + " 首，随机选 id=" + songId);
       }
     } catch (e) { lines.push("获取红心歌曲失败 " + e.message); }
-    let ev = await eapiPost(auth, "/api/note/share/friends/resource",
-      { type: "song", msg: note, id: songId });
+    let pic = "";
+    try {
+      const det = await weapiPost(auth, "https://music.163.com/weapi/v3/song/detail",
+        { c: JSON.stringify([{ id: songId }]) });
+      const song = det.songs && det.songs[0];
+      pic = (song && song.al && song.al.picUrl) || "";
+      if (pic) lines.push("随机配图 " + pic);
+    } catch (e) { lines.push("获取配图失败 " + e.message); }
+    const sharePayload = { type: "song", msg: note, id: songId };
+    if (pic) sharePayload.pics = JSON.stringify([{ url: pic }]);
+    let ev = await eapiPost(auth, "/api/note/share/friends/resource", sharePayload);
     if (ev.code !== 200)
       ev = await weapiPost(auth, "https://music.163.com/weapi/share/friends/resource",
-        { type: "song", msg: note, id: songId });
+        sharePayload);
     const eid = ev.event && (ev.event.id || ev.event.eventId);
     lines.push("发布带音乐笔记 " + (ev.code === 200 ? "成功" : "code=" + ev.code + " " + (ev.message || ev.msg || "")) +
                " 笔记" + note.length + "字");
