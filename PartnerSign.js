@@ -290,34 +290,27 @@ async function run() {
 
 /* 合伙人歌曲推荐列表：尝试已知接口，提取歌曲 */
 async function getRecommendWorks(auth, lines) {
-  const paths = ["/api/music/partner/rcmd/resource/list"];
-  for (const path of paths) {
-    try {
-      const r = await apiGet(auth, HOST + path);
-      const works = extractWorks(r && r.data);
-      if (r.code === 200 && works.length) return works;
-    } catch (e) { lines.push("推荐列表失败 " + e.message); }
-  }
+  // 歌曲推荐在 daily/task/get 的 recResources 字段；works 是歌曲评定/打分歌曲，不能混
+  try {
+    const r = await apiGet(auth, HOST + "/api/music/partner/daily/task/get");
+    if (r.code === 200 && r.data && Array.isArray(r.data.recResources))
+      return extractWorks(r.data.recResources);
+  } catch (e) { lines.push("推荐列表失败 " + e.message); }
   return [];
 }
 function extractWorks(data) {
-  // 只取「歌曲推荐」页签的歌曲，排除「歌曲评定/打分」任务里的歌曲
-  const rec = [], other = [];
-  const walk = (v, path) => {
+  const out = [];
+  const walk = (v) => {
     if (!v || typeof v !== "object") return;
-    if (Array.isArray(v)) { v.forEach((x) => walk(x, path)); return; }
+    if (Array.isArray(v)) { v.forEach(walk); return; }
     const work = v.work || v;
-    const rid = work.resourceId || work.songId || work.id || (work.song && work.song.id);
+    const rid = work.resourceId || work.songId || (work.song && work.song.id);
     const name = work.name || (work.song && work.song.name);
-    if (rid && name) {
-      const item = { resourceId: rid, name: name };
-      if (/rcmd|recommend|pick|songpick/i.test(path)) rec.push(item);
-      else if (!/evaluate|extra|wait|score/i.test(path)) other.push(item);
-    }
-    Object.entries(v).forEach(([k, val]) => walk(val, path + "." + k));
+    if (rid && name) out.push({ resourceId: rid, name: name });
+    Object.values(v).forEach(walk);
   };
-  walk(data, "");
-  return rec.length ? rec : other;
+  walk(data);
+  return out;
 }
 
 let _quotaDone = false;
