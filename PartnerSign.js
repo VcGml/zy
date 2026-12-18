@@ -31,67 +31,6 @@ function nextComment() {
   return COMMENT_OPEN[Date.now() % COMMENT_OPEN.length] + "，不错的一首歌。";
 }
 
-/* 乐评：与评分留言分开，单独发到歌曲评论区，篇幅更长 */
-function nextReview() {
-  const a = COMMENT_OPEN[Math.floor(Math.random()*COMMENT_OPEN.length)];
-  const b = COMMENT_MID[Math.floor(Math.random()*COMMENT_MID.length)];
-  const c = COMMENT_MID[Math.floor(Math.random()*COMMENT_MID.length)];
-  const d = COMMENT_END[Math.floor(Math.random()*COMMENT_END.length)];
-  return "认真听完这首歌，" + a + "，" + b + "。尤其是副歌部分，" + c +
-         "，整首歌的情绪推进很完整，听完之后还会在脑子里回响，" + d;
-}
-function cookieVal(cookie, name) {
-  const m = String(cookie || "").match(new RegExp("(?:^|;\\s*)" + name + "=([^;]*)"));
-  return m ? m[1] : "";
-}
-const KEY_SONG_COMMENTED = "PARTNER_SONG_COMMENTED_V1";
-function songCommentedId(id) {
-  return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10) + ":" + id;
-}
-function songCommentedList() {
-  try { return JSON.parse($persistentStore.read(KEY_SONG_COMMENTED) || "[]"); } catch (e) { return []; }
-}
-async function publishReview(auth, work) {
-  if (!work || !work.resourceId) return " 乐评失败 无歌曲ID";
-  if (songCommentedList().indexOf(songCommentedId(work.resourceId)) >= 0) return " 乐评已发过";
-  try {
-    // 推荐页要求聆听13秒后才可推荐：先上报播放结束
-    try {
-      await weapiPost(auth, HOST + "/weapi/partner/resource/interact/report", {
-        workId: work.id || "", resourceId: work.resourceId || "", bizResourceId: "", interactType: "PLAY_END",
-      });
-    } catch (e) {}
-    await sleep(2);
-    const content = nextReview();
-    // App 人工评论走 eapi 通道；weapi 网页通道会被风控 code=250
-    const payload = { threadId: "R_SO_4_" + work.resourceId, content };
-    const checkToken = cookieVal(auth.cookie, "WM_NIKE");
-    if (checkToken) payload.checkToken = checkToken;
-    const cr = await eapiPost(auth, "/api/v1/resource/comments/add", payload);
-    if (cr.code === 8821) throw new Error("乐评需要行为验证码(8821)，已停止");
-    if (cr.code === 200) {
-      const cid = cr.comment && (cr.comment.commentId || cr.comment.id);
-      await sleep(2);
-      let visible = false;
-      try {
-        const lr = await eapiPost(auth, "/api/v1/resource/comments/R_SO_4_" + work.resourceId, {
-          rid: String(work.resourceId), offset: "0", total: "true", limit: "20", beforeTime: "0",
-        });
-        const arr = [].concat(lr.comments || [], lr.hotComments || []);
-        visible = arr.some((c) => c && (c.content === content || (cid && String(c.commentId) === String(cid))));
-      } catch (e) {}
-      if (!visible) return " 乐评未落区 code=200 id=" + (cid || "无");
-      const list = songCommentedList();
-      list.push(songCommentedId(work.resourceId));
-      $persistentStore.write(JSON.stringify(list.slice(-200)), KEY_SONG_COMMENTED);
-      return " 乐评已发 id=" + (cid || "无");
-    }
-    return " 乐评失败 code=" + cr.code + " " + (cr.message || cr.msg || "");
-  } catch (e) {
-    if (String(e.message || e).indexOf("8821") >= 0) throw e;
-    return " 乐评失败 " + e.message;
-  }
-}
 
 const isPanel = typeof $argument === "string" && ($argument.indexOf("panel") >= 0 || $argument.indexOf("manual") >= 0);
 const CFG = parseCfg(typeof $argument === "string" ? $argument : "");
@@ -280,47 +219,11 @@ async function run() {
     }
   }
 
-  // 4) 全部打分完成后，从合伙人「歌曲推荐」里选 3 首发布乐评（非歌曲评论）
-  const recommendWorks = await getRecommendWorks(auth, lines);
-  const seen = new Set();
-  const candidates = recommendWorks.filter((w) => w && w.resourceId && !seen.has(w.resourceId) && seen.add(w.resourceId));
-  for (let i = candidates.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
-  }
-  for (const work of candidates.slice(0, 3)) {
-    lines.push("乐评 " + (work.name || work.resourceId) + await publishReview(auth, work));
-    await sleep(CFG.wait);
-  }
 
   return { ok: true, lines };
 }
 
 
-/* 合伙人歌曲推荐列表：尝试已知接口，提取歌曲 */
-async function getRecommendWorks(auth, lines) {
-  // 歌曲推荐在 daily/task/get 的 recResources 字段；works 是歌曲评定/打分歌曲，不能混
-  try {
-    const r = await apiGet(auth, HOST + "/api/music/partner/daily/task/get");
-    if (r.code === 200 && r.data && Array.isArray(r.data.recResources))
-      return extractWorks(r.data.recResources);
-  } catch (e) { lines.push("推荐列表失败 " + e.message); }
-  return [];
-}
-function extractWorks(data) {
-  const out = [];
-  const walk = (v) => {
-    if (!v || typeof v !== "object") return;
-    if (Array.isArray(v)) { v.forEach(walk); return; }
-    const work = v.work || v;
-    const rid = work.resourceId || work.songId || (work.song && work.song.id);
-    const name = work.name || (work.song && work.song.name);
-    if (rid && name) out.push({ resourceId: rid, name: name, id: work.id || v.id || "" });
-    Object.values(v).forEach(walk);
-  };
-  walk(data);
-  return out;
-}
 
 let _quotaDone = false;
 /* 单首：听歌上报 → 打分(带打分留言，与歌曲评论分开) */
