@@ -253,37 +253,21 @@ async function commentVisible(auth, resourceId, content) {
   } catch (e) { return false; }
 }
 
-/* 单独调用歌曲评论接口发留言（评分接口 syncComment 实测不落评论区）
-   评论间隔至少 30 秒；code=250 操作频繁时等 90 秒对同一首重试一次，
-   仍失败则本次运行不再继续发评论，避免越刷越封。 */
-let _lastCommentAt = 0;
-let _commentRateLimited = false;
+/* 单独调用歌曲评论接口发留言（评分接口 syncComment 实测不落评论区） */
 async function postSongComment(auth, work, comment) {
   if (!work || !work.resourceId) return " 评论失败 无歌曲ID";
   if (isCommented(work.resourceId)) return " 评论已发过";
-  if (_commentRateLimited) return " 评论暂缓 code=250 操作频繁";
   try {
     await sleep(2);
     if (await commentVisible(auth, work.resourceId, comment)) {
       markCommented(work.resourceId);
       return " 评论已发";
     }
-    const waitMs = _lastCommentAt + 30000 - Date.now();
-    if (_lastCommentAt && waitMs > 0) await sleep(Math.ceil(waitMs / 1000));
-    _lastCommentAt = Date.now();
     let cr = await weapiPost(auth, "https://music.163.com/weapi/resource/comments/add", {
       threadId: "R_SO_4_" + work.resourceId, content: comment,
       checkToken: cookieVal(auth.cookie, "WM_NIKE"),
     });
-    if (cr.code === 250) {
-      await sleep(90);
-      _lastCommentAt = Date.now();
-      cr = await weapiPost(auth, "https://music.163.com/weapi/resource/comments/add", {
-        threadId: "R_SO_4_" + work.resourceId, content: comment,
-      checkToken: cookieVal(auth.cookie, "WM_NIKE"),
-      });
-    }
-    if (cr.code !== 200 && cr.code !== 8821 && cr.code !== 250) {
+    if (cr.code !== 200 && cr.code !== 8821) {
       const er = await eapiPost(auth, "/api/resource/comments/add", {
         threadId: "R_SO_4_" + work.resourceId, content: comment,
       checkToken: cookieVal(auth.cookie, "WM_NIKE"),
@@ -292,7 +276,6 @@ async function postSongComment(auth, work, comment) {
       else cr = { code: er.code, message: (er.message || er.msg || "") + "（weapi code=" + cr.code + "）" };
     }
     if (cr.code === 8821) throw new Error("评论需要行为验证码(8821)，已停止");
-    if (cr.code === 250) _commentRateLimited = true;
     if (cr.code === 200) {
       await sleep(2);
       if (await commentVisible(auth, work.resourceId, comment)) {
