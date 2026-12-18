@@ -150,10 +150,16 @@ async function doWork(auth, work, taskId, isExtra, lines) {
   } catch (e) { console.log("listen report: " + e); }
   await sleep(2);
   const comment = CFG.comment ? COMMENTS[Math.floor(Math.random() * COMMENTS.length)] : "";
+  const tagSuffix = CFG.score <= 2 ? ["A-1", "B-1", "C-1", "D-1", "D-2"]
+                                     : ["A-1", "A-2", "B-1", "C-1", "D-1", "D-2", "E-1", "E-2"];
   const payload = {
     taskId, workId: work.id, score: String(CFG.score),
-    tags: CFG.score + "-A-1", customTags: "[]",
-    comment, syncYunCircle: "true",
+    tags: tagSuffix.map((t) => CFG.score + "-" + t).join(","),
+    customTags: "[]",
+    comment, syncYunCircle: "true", syncComment: "true",
+    source: "mp-music-partner",
+    // 额外评分：1=歌词 2=旋律 3=演唱
+    extraScore: JSON.stringify({ "1": CFG.score, "2": CFG.score, "3": CFG.score }),
   };
   if (isExtra) payload.extraResource = "true";
   const r = await weapiPost(auth, HOST + "/weapi/music/partner/work/evaluate", payload);
