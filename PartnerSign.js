@@ -194,7 +194,7 @@ async function run() {
   lines.push("基础任务 " + (task.completedCount || 0) + "/" + (task.count || works.length));
   let doneBasic = 0;
   for (const row of works) {
-    if (row.completed) continue;
+    if (row.completed) { await backfillComment(auth, row.work, lines); continue; }
     const ok = await doWork(auth, row.work, task.id, false, lines);
     if (ok) doneBasic++;
     await sleep(CFG.wait);
@@ -206,9 +206,13 @@ async function run() {
   if (CFG.extra > 0) {
     const extra = await apiGet(auth, HOST + "/api/music/partner/extra/wait/evaluate/work/list");
     const rows = Array.isArray(extra.data) ? extra.data : [];
+    let backfilledExtra = 0;
     for (const row of rows) {
+      if (row.completed) {
+        if (backfilledExtra < CFG.extra && await backfillComment(auth, row.work, lines)) backfilledExtra++;
+        continue;
+      }
       if (doneExtra >= CFG.extra) break;
-      if (row.completed) continue;
       const ok = await doWork(auth, row.work, task.id, true, lines);
       if (ok) doneExtra++;
       await sleep(CFG.wait);
@@ -217,6 +221,56 @@ async function run() {
   }
 
   return { ok: true, lines };
+}
+
+/* 评论去重：按北京时间日期+歌曲ID记录，避免重复运行刷同一首 */
+const KEY_COMMENTED = "PARTNER_COMMENTED_V1";
+function commentedId(resourceId) {
+  const d = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+  return d + ":" + resourceId;
+}
+function commentedList() {
+  try { return JSON.parse($persistentStore.read(KEY_COMMENTED) || "[]"); } catch (e) { return []; }
+}
+function isCommented(resourceId) { return commentedList().indexOf(commentedId(resourceId)) >= 0; }
+function markCommented(resourceId) {
+  const list = commentedList();
+  list.push(commentedId(resourceId));
+  $persistentStore.write(JSON.stringify(list.slice(-200)), KEY_COMMENTED);
+}
+
+/* 单独调用歌曲评论接口发留言（评分接口 syncComment 实测不落评论区） */
+async function postSongComment(auth, work, comment) {
+  if (!work || !work.resourceId) return " 评论失败 无歌曲ID";
+  if (isCommented(work.resourceId)) return " 评论已发过";
+  try {
+    await sleep(1);
+    let cr = await weapiPost(auth, "https://music.163.com/weapi/resource/comments/add", {
+      threadId: "R_SO_4_" + work.resourceId, content: comment,
+    });
+    if (cr.code !== 200 && cr.code !== 8821 && cr.code !== 250) {
+      const er = await eapiPost(auth, "/api/resource/comments/add", {
+        threadId: "R_SO_4_" + work.resourceId, content: comment,
+      });
+      if (er.code === 200) cr = er;
+      else cr = { code: er.code, message: (er.message || er.msg || "") + "（weapi code=" + cr.code + "）" };
+    }
+    if (cr.code === 8821) throw new Error("评论需要行为验证码(8821)，已停止");
+    if (cr.code === 200) { markCommented(work.resourceId); return " 评论已发"; }
+    return " 评论失败 code=" + cr.code + " " + (cr.message || cr.msg || "");
+  } catch (e) {
+    if (String(e.message || e).indexOf("8821") >= 0) throw e;
+    return " 评论失败 " + e.message;
+  }
+}
+
+/* 已打分但没评论的歌曲补发评论（今天已补过的不重复） */
+async function backfillComment(auth, work, lines) {
+  if (!work || !work.resourceId || isCommented(work.resourceId)) return false;
+  const text = await postSongComment(auth, work, nextComment());
+  lines.push("补评论 " + (work.name || work.id) + text);
+  await sleep(2);
+  return true;
 }
 
 /* 单首：听歌上报 → 评分(带评论) */
@@ -244,25 +298,7 @@ async function doWork(auth, work, taskId, isExtra, lines) {
   const r = await weapiPost(auth, HOST + "/weapi/music/partner/work/evaluate", payload);
   const accepted = r.code === 200 && r.data && r.data.evaluateRes === true;
   let commentText = "";
-  if (accepted) {
-    // 评分接口的 syncComment 实测不落评论区，单独调用歌曲评论接口发同一条留言
-    if (!work.resourceId) {
-      commentText = " 评论失败 无歌曲ID";
-    } else {
-      try {
-        await sleep(1);
-        const cr = await weapiPost(auth, "https://music.163.com/weapi/resource/comments/add", {
-          threadId: "R_SO_4_" + work.resourceId, content: comment,
-        });
-        commentText = cr.code === 200 ? " 评论已发" :
-          " 评论失败 code=" + cr.code + " " + (cr.message || cr.msg || "");
-        if (cr.code === 8821) throw new Error("评论需要行为验证码(8821)，已停止");
-      } catch (e) {
-        if (String(e.message || e).indexOf("8821") >= 0) throw e;
-        commentText = " 评论失败 " + e.message;
-      }
-    }
-  }
+  if (accepted) commentText = await postSongComment(auth, work, comment);
   lines.push((accepted ? "✓ " : "✗ ") + (work.name || work.id) + " " + CFG.score + "星" +
              commentText + (accepted ? "" : " code=" + r.code + " " + (r.message || r.msg || "")));
   if (r.code === 8821) throw new Error("需要行为验证码(8821)，已停止");
