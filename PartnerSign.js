@@ -63,9 +63,11 @@ async function publishReview(auth, work) {
     } catch (e) {}
     await sleep(2);
     const content = nextReview();
-    const cr = await weapiPost(auth, "https://music.163.com/weapi/resource/comments/add", {
-      threadId: "R_SO_4_" + work.resourceId, content,
-    });
+    // App 人工评论走 eapi 通道；weapi 网页通道会被风控 code=250
+    const payload = { threadId: "R_SO_4_" + work.resourceId, content };
+    const checkToken = cookieVal(auth.cookie, "WM_NIKE");
+    if (checkToken) payload.checkToken = checkToken;
+    const cr = await eapiPost(auth, "/api/resource/comments/add", payload);
     if (cr.code === 8821) throw new Error("乐评需要行为验证码(8821)，已停止");
     if (cr.code === 200) {
       const cid = cr.comment && (cr.comment.commentId || cr.comment.id);
