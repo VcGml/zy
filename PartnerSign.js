@@ -237,6 +237,11 @@ function markCommented(resourceId) {
   $persistentStore.write(JSON.stringify(list.slice(-200)), KEY_COMMENTED);
 }
 
+function cookieVal(cookie, name) {
+  const m = String(cookie || "").match(new RegExp("(?:^|;\\s*)" + name + "=([^;]*)"));
+  return m ? m[1] : "";
+}
+
 /* 查歌曲评论区里有没有这条留言（确认评分同步是否落区） */
 async function commentVisible(auth, resourceId, content) {
   try {
@@ -268,17 +273,20 @@ async function postSongComment(auth, work, comment) {
     _lastCommentAt = Date.now();
     let cr = await weapiPost(auth, "https://music.163.com/weapi/resource/comments/add", {
       threadId: "R_SO_4_" + work.resourceId, content: comment,
+      checkToken: cookieVal(auth.cookie, "WM_NIKE"),
     });
     if (cr.code === 250) {
       await sleep(90);
       _lastCommentAt = Date.now();
       cr = await weapiPost(auth, "https://music.163.com/weapi/resource/comments/add", {
         threadId: "R_SO_4_" + work.resourceId, content: comment,
+      checkToken: cookieVal(auth.cookie, "WM_NIKE"),
       });
     }
     if (cr.code !== 200 && cr.code !== 8821 && cr.code !== 250) {
       const er = await eapiPost(auth, "/api/resource/comments/add", {
         threadId: "R_SO_4_" + work.resourceId, content: comment,
+      checkToken: cookieVal(auth.cookie, "WM_NIKE"),
       });
       if (er.code === 200) cr = er;
       else cr = { code: er.code, message: (er.message || er.msg || "") + "（weapi code=" + cr.code + "）" };
@@ -293,6 +301,7 @@ async function postSongComment(auth, work, comment) {
       }
       const er = await eapiPost(auth, "/api/resource/comments/add", {
         threadId: "R_SO_4_" + work.resourceId, content: comment,
+      checkToken: cookieVal(auth.cookie, "WM_NIKE"),
       });
       if (er.code === 200) {
         await sleep(2);
@@ -301,7 +310,7 @@ async function postSongComment(auth, work, comment) {
           return " 评论已发";
         }
       }
-      return " 评论未落区 code=" + er.code + " " + (er.message || er.msg || "");
+      return " 评论未落区 weapi=" + cr.code + " eapi=" + er.code + " " + (er.message || er.msg || "");
     }
     return " 评论失败 code=" + cr.code + " " + (cr.message || cr.msg || "");
   } catch (e) {
