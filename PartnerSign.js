@@ -44,8 +44,16 @@ function cookieVal(cookie, name) {
   const m = String(cookie || "").match(new RegExp("(?:^|;\\s*)" + name + "=([^;]*)"));
   return m ? m[1] : "";
 }
+const KEY_SONG_COMMENTED = "PARTNER_SONG_COMMENTED_V1";
+function songCommentedId(id) {
+  return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10) + ":" + id;
+}
+function songCommentedList() {
+  try { return JSON.parse($persistentStore.read(KEY_SONG_COMMENTED) || "[]"); } catch (e) { return []; }
+}
 async function publishReview(auth, work) {
   if (!work || !work.resourceId) return " 歌曲评论失败 无歌曲ID";
+  if (songCommentedList().indexOf(songCommentedId(work.resourceId)) >= 0) return " 歌曲评论已发过";
   const checkToken = cookieVal(auth.cookie, "WM_NIKE");
   if (!checkToken) return " 歌曲评论失败 无WM_NIKE需打开App重新捕获";
   try {
@@ -53,8 +61,13 @@ async function publishReview(auth, work) {
       threadId: "R_SO_4_" + work.resourceId, content: nextReview(), checkToken,
     });
     if (cr.code === 8821) throw new Error("乐评需要行为验证码(8821)，已停止");
-    return cr.code === 200 ? " 歌曲评论已发"
-      : " 歌曲评论失败 code=" + cr.code + " " + (cr.message || cr.msg || "");
+    if (cr.code === 200) {
+      const list = songCommentedList();
+      list.push(songCommentedId(work.resourceId));
+      $persistentStore.write(JSON.stringify(list.slice(-200)), KEY_SONG_COMMENTED);
+      return " 歌曲评论已发";
+    }
+    return " 歌曲评论失败 code=" + cr.code + " " + (cr.message || cr.msg || "");
   } catch (e) {
     if (String(e.message || e).indexOf("8821") >= 0) throw e;
     return " 歌曲评论失败 " + e.message;
@@ -223,7 +236,7 @@ async function run() {
     return { ok: false, lines: lines.concat("合伙人任务 code=" + daily.code + " " + (daily.message || daily.msg || "")) };
   const task = daily.data || {};
   const works = Array.isArray(task.works) ? task.works : [];
-  const scoredWorks = [];
+  const scoredWorks = works.filter((row) => row.completed).map((row) => row.work);
   let totalScored = works.filter((row) => row.completed).length;
   for (const row of works) {
     if (totalScored >= 10 || _quotaDone) break;
@@ -239,6 +252,7 @@ async function run() {
     const extra = await apiGet(auth, HOST + "/api/music/partner/extra/wait/evaluate/work/list");
     const rows = Array.isArray(extra.data) ? extra.data : [];
     for (const row of rows) {
+      if (row.completed && scoredWorks.length < 10) scoredWorks.push(row.work);
       if (doneExtra >= CFG.extra || totalScored >= 10 || _quotaDone) break;
       if (row.completed) continue;
       const ok = await doWork(auth, row.work, task.id, true, lines);
@@ -248,7 +262,7 @@ async function run() {
   }
 
   // 4) 全部打分完成后，再逐首去歌曲评论区发表乐评
-  for (const work of scoredWorks) {
+  for (const work of scoredWorks.slice(0, 10)) {
     lines.push("歌曲评论 " + (work.name || work.id) + await publishReview(auth, work));
     await sleep(CFG.wait);
   }
