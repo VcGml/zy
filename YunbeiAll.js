@@ -122,9 +122,8 @@ async function run() {
 
   // 4) 分享歌曲/歌单 + 发布动态（分享歌单后删除动态）
   const playlistId = CFG.playlist || "3778678"; // 默认热歌榜，可用 argument playlist= 覆盖
-  await step("分享歌单", W + "/share/friends/resource", { type: "playlist", msg: "每日分享", id: playlistId });
-  await step("分享歌曲", W + "/share/friends/resource", { type: "song", msg: "分享歌曲", id: CFG.song || "65528" });
-  const ev = await step("发布动态", W + "/share/friends/resource", { type: "playlist", msg: "今日分享", id: playlistId });
+  lines.push("分享任务 code=250 安全验证，改走点击任务接口");
+  const ev = {};
   const eventId = ev && ev.event && (ev.event.id || ev.event.eventId);
   if (eventId && CFG.keepEvent !== 1) {
     await sleep(2);
@@ -196,6 +195,32 @@ async function run() {
     }
   } catch (e) { lines.push("活动任务 失败 " + e.message); }
 
+
+  // 5.8) 云贝中心新接口（ncmm 同款）：任务列表/点击任务/预约/开箱/抽奖
+  const estep = async (name, path, payload) => {
+    try {
+      const r = await eapiPost(auth, path, payload || {});
+      lines.push(name + " code=" + r.code + " " + (r.message || r.msg || ""));
+      return r;
+    } catch (e) { lines.push(name + " 失败 " + e.message); return {}; }
+  };
+  const nt = await estep("新任务列表", "/api/new/yunbei/task/list/all", {});
+  const ntasks = (nt.data && (nt.data.tasks || nt.data.list || nt.data)) || [];
+  if (Array.isArray(ntasks)) {
+    lines.push("新任务共 " + ntasks.length + " 项" + (ntasks[0] ? " 字段:" + Object.keys(ntasks[0]).join(",") : ""));
+    for (const t of ntasks) {
+      const tid = t.taskId || t.id;
+      if (tid) await estep("点击任务" + tid, "/api/yunbei/click/task", { taskId: tid });
+    }
+  }
+  await estep("预约信息", "/api/new/yunbei/activity/reserve/info", {});
+  await estep("预约领云贝", "/api/new/yunbei/activity/reserve/booked", {});
+  await estep("预约奖励领取", "/api/new/yunbei/activity/reserve/reward/receive", {});
+  await estep("开箱信息", "/api/new/yunbei/treasure/chest/detail/info", {});
+  await estep("开箱领取", "/api/new/yunbei/treasure/chest/receive", {});
+  await estep("抽奖机会", "/api/middle/play/lottery/day/chance/get", {});
+  await estep("抽奖", "/api/middle/play/do/lottery", {});
+
   // 6) 领取所有可领云贝
   await sleep(2);
   let claimed = 0;
@@ -223,6 +248,27 @@ async function run() {
   } catch (e) {}
   lines.push("本次领取 " + claimed + " 项");
   return { ok: true, lines };
+}
+
+
+function eapiPost(auth, apiPath, payload) {
+  const header = { os: "iOS", appver: "9.1.65", osver: "18.0", requestId: String(Date.now()) };
+  if (auth.u) header.MUSIC_U = auth.u;
+  const text = JSON.stringify(Object.assign({}, payload || {}, { header }));
+  const digest = md5("nobody" + apiPath + "use" + text + "md5forencrypt");
+  const data = apiPath + "-36cd479b6b5-" + text + "-36cd479b6b5-" + digest;
+  const params = bytesToHex(aesEcbEncrypt(utf8Bytes(data), utf8Bytes("e82ckenh8dichen8"))).toUpperCase();
+  return new Promise((resolve, reject) => {
+    $httpClient.post({
+      url: "https://interface3.music.163.com/eapi" + apiPath.replace(/^\/api/, ""),
+      headers: { "Content-Type": "application/x-www-form-urlencoded", "Cookie": auth.cookie,
+                 "User-Agent": "NeteaseMusic/9.1.65 (iPhone; iOS 18.0; Scale/3.00)", "Referer": "https://music.163.com/" },
+      body: "params=" + params, timeout: 20,
+    }, (err, resp, body) => {
+      if (err) return reject(new Error(String(err)));
+      try { resolve(JSON.parse(body)); } catch (e) { reject(new Error("响应非JSON " + String(body).slice(0, 80))); }
+    });
+  });
 }
 
 function ensureCsrf(auth, lines) {
