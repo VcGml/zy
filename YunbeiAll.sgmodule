@@ -7,10 +7,10 @@
 云贝任务 = script-name=云贝任务_面板,update-interval=86400
 
 [Script]
-云贝任务_获取Cookie = type=http-request,pattern=^https://((interface3?|interfacepc)\.music\.163\.com|music\.163\.com)/,script-path=https://cdn.jsdelivr.net/gh/VcGml/zy@895b44b2c2af8b1366b8abb8ed33a38aae9fdb82/YunbeiAll.js,script-update-interval=0,timeout=10
-云贝任务_定时 = type=cron,cronexp="20 8 * * *",script-path=https://cdn.jsdelivr.net/gh/VcGml/zy@895b44b2c2af8b1366b8abb8ed33a38aae9fdb82/YunbeiAll.js,script-update-interval=0,timeout=300,wake-system=1,argument=rcmd=0
-云贝任务_手动 = type=generic,script-path=https://cdn.jsdelivr.net/gh/VcGml/zy@895b44b2c2af8b1366b8abb8ed33a38aae9fdb82/YunbeiAll.js,script-update-interval=0,timeout=300,argument=manual&rcmd=0
-云贝任务_面板 = type=generic,script-path=https://cdn.jsdelivr.net/gh/VcGml/zy@895b44b2c2af8b1366b8abb8ed33a38aae9fdb82/YunbeiAll.js,script-update-interval=0,timeout=300,argument=panel&rcmd=0
+云贝任务_获取Cookie = type=http-request,pattern=^https://((interface3?|interfacepc)\.music\.163\.com|music\.163\.com)/,script-path=https://cdn.jsdelivr.net/gh/VcGml/zy@3feeb30fce061d0946eccc0faa032a1a31971df6/YunbeiAll.js,script-update-interval=0,timeout=10
+云贝任务_定时 = type=cron,cronexp="20 8 * * *",script-path=https://cdn.jsdelivr.net/gh/VcGml/zy@3feeb30fce061d0946eccc0faa032a1a31971df6/YunbeiAll.js,script-update-interval=0,timeout=300,wake-system=1,argument=rcmd=0
+云贝任务_手动 = type=generic,script-path=https://cdn.jsdelivr.net/gh/VcGml/zy@3feeb30fce061d0946eccc0faa032a1a31971df6/YunbeiAll.js,script-update-interval=0,timeout=300,argument=manual&rcmd=0
+云贝任务_面板 = type=generic,script-path=https://cdn.jsdelivr.net/gh/VcGml/zy@3feeb30fce061d0946eccc0faa032a1a31971df6/YunbeiAll.js,script-update-interval=0,timeout=300,argument=panel&rcmd=0
 
 [MITM]
 hostname = %APPEND% interface.music.163.com, interface3.music.163.com, interfacepc.music.163.com, music.163.com
