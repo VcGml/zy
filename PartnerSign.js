@@ -193,7 +193,6 @@ async function run() {
     return { ok: false, lines: lines.concat("合伙人任务 code=" + daily.code + " " + (daily.message || daily.msg || "")) };
   const task = daily.data || {};
   const works = Array.isArray(task.works) ? task.works : [];
-  lines.push("基础任务 " + (task.completedCount || 0) + "/" + (task.count || works.length));
   let doneBasic = 0;
   for (const row of works) {
     if (row.completed) continue;
@@ -253,49 +252,28 @@ async function commentVisible(auth, resourceId, content) {
   } catch (e) { return false; }
 }
 
-/* 单独调用歌曲评论接口发留言（评分接口 syncComment 实测不落评论区） */
+/* 评论：评分同步后先等风控冷却再确认落区；未落区只提交一次，
+   提交后再等冷却确认，不立刻换接口重试，避免加重风控。 */
 async function postSongComment(auth, work, comment) {
   if (!work || !work.resourceId) return " 评论失败 无歌曲ID";
   if (isCommented(work.resourceId)) return " 评论已发过";
   try {
-    await sleep(2);
+    await sleep(15);
     if (await commentVisible(auth, work.resourceId, comment)) {
       markCommented(work.resourceId);
       return " 评论已发";
     }
-    let cr = await weapiPost(auth, "https://music.163.com/weapi/resource/comments/add", {
+    const cr = await weapiPost(auth, "https://music.163.com/weapi/resource/comments/add", {
       threadId: "R_SO_4_" + work.resourceId, content: comment,
       checkToken: cookieVal(auth.cookie, "WM_NIKE"),
     });
-    if (cr.code !== 200 && cr.code !== 8821) {
-      const er = await eapiPost(auth, "/api/resource/comments/add", {
-        threadId: "R_SO_4_" + work.resourceId, content: comment,
-      checkToken: cookieVal(auth.cookie, "WM_NIKE"),
-      });
-      if (er.code === 200) cr = er;
-      else cr = { code: er.code, message: (er.message || er.msg || "") + "（weapi code=" + cr.code + "）" };
-    }
     if (cr.code === 8821) throw new Error("评论需要行为验证码(8821)，已停止");
-    if (cr.code === 200) {
-      await sleep(2);
-      if (await commentVisible(auth, work.resourceId, comment)) {
-        markCommented(work.resourceId);
-        return " 评论已发";
-      }
-      const er = await eapiPost(auth, "/api/resource/comments/add", {
-        threadId: "R_SO_4_" + work.resourceId, content: comment,
-      checkToken: cookieVal(auth.cookie, "WM_NIKE"),
-      });
-      if (er.code === 200) {
-        await sleep(2);
-        if (await commentVisible(auth, work.resourceId, comment)) {
-          markCommented(work.resourceId);
-          return " 评论已发";
-        }
-      }
-      return " 评论未落区 weapi=" + cr.code + " eapi=" + er.code + " " + (er.message || er.msg || "");
+    await sleep(15);
+    if (await commentVisible(auth, work.resourceId, comment)) {
+      markCommented(work.resourceId);
+      return " 评论已发";
     }
-    return " 评论失败 code=" + cr.code + " " + (cr.message || cr.msg || "");
+    return " 评论未落区 code=" + cr.code + " " + (cr.message || cr.msg || "");
   } catch (e) {
     if (String(e.message || e).indexOf("8821") >= 0) throw e;
     return " 评论失败 " + e.message;
