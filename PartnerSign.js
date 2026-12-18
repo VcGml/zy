@@ -57,15 +57,27 @@ async function publishReview(auth, work) {
   const checkToken = cookieVal(auth.cookie, "WM_NIKE");
   if (!checkToken) return " 歌曲评论失败 无WM_NIKE需打开App重新捕获";
   try {
+    const content = nextReview();
     const cr = await eapiPost(auth, "/api/resource/comments/add", {
-      threadId: "R_SO_4_" + work.resourceId, content: nextReview(), checkToken,
+      threadId: "R_SO_4_" + work.resourceId, content, checkToken,
     });
     if (cr.code === 8821) throw new Error("乐评需要行为验证码(8821)，已停止");
     if (cr.code === 200) {
+      const cid = cr.comment && (cr.comment.commentId || cr.comment.id);
+      await sleep(2);
+      let visible = false;
+      try {
+        const lr = await eapiPost(auth, "/api/v1/resource/comments/R_SO_4_" + work.resourceId, {
+          rid: String(work.resourceId), offset: "0", total: "true", limit: "20", beforeTime: "0",
+        });
+        const arr = [].concat(lr.comments || [], lr.hotComments || []);
+        visible = arr.some((c) => c && (c.content === content || (cid && String(c.commentId) === String(cid))));
+      } catch (e) {}
+      if (!visible) return " 歌曲评论未落区 code=200 id=" + (cid || "无");
       const list = songCommentedList();
       list.push(songCommentedId(work.resourceId));
       $persistentStore.write(JSON.stringify(list.slice(-200)), KEY_SONG_COMMENTED);
-      return " 歌曲评论已发";
+      return " 歌曲评论已发 id=" + (cid || "无");
     }
     return " 歌曲评论失败 code=" + cr.code + " " + (cr.message || cr.msg || "");
   } catch (e) {
