@@ -95,6 +95,7 @@ async function run() {
   const auth = getAuth();
   if (!auth.u) return { ok: false, lines: ["还没有 Cookie", "开启 MITM 后打开一次网易云音乐 App"] };
   const lines = [];
+  lines.push("Cookie MUSIC_U " + (auth.u ? "有" : "无") + " / __csrf " + (auth.csrf ? "有" : "无(将自动补)"));
   await ensureCsrf(auth, lines);
   const W = "https://music.163.com/weapi";
   const step = async (name, url, payload) => {
@@ -106,7 +107,9 @@ async function run() {
   };
 
   // 1) 签到类
-  await step("每日签到", W + "/point/dailyTask", { type: 0 });
+  const sign1 = await step("每日签到", W + "/point/dailyTask", { type: 0 });
+  if (sign1.code !== 200 && sign1.code !== -2)
+    await step("每日签到(网页版重试)", W + "/point/dailyTask", { type: 1 });
   await step("云贝签到", W + "/pointmall/user/sign", {});
 
   // 2) 访问云音乐商城
