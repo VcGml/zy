@@ -202,10 +202,11 @@ async function run() {
   try {
     const todo = await weapiPost(auth, W + "/usertool/task/todo/query", {});
     const list = Array.isArray(todo.data) ? todo.data : [];
+    lines.push("待领取 " + list.length + " 项" + (list[0] ? " 字段:" + Object.keys(list[0]).join(",") : ""));
     for (const t of list) {
       if (t && t.userTaskId > 0) {
         const r = await weapiPost(auth, W + "/usertool/task/point/receive",
-          { userTaskId: t.userTaskId, depositCode: t.depositCode || 0 });
+          { userTaskId: t.userTaskId, depositCode: t.depositCode ?? t.deposit ?? 0 });
         if (r.code === 200) claimed++;
         lines.push("领取 " + (t.taskName || t.name || t.userTaskId) + " code=" + r.code);
       }
