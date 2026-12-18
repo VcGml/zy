@@ -27,7 +27,7 @@ const COMMENTS = [
   "前奏一响就被吸引住了，好听。",
 ];
 
-const isPanel = typeof $argument === "string" && $argument.indexOf("panel") >= 0;
+const isPanel = typeof $argument === "string" && ($argument.indexOf("panel") >= 0 || $argument.indexOf("manual") >= 0);
 const CFG = parseCfg(typeof $argument === "string" ? $argument : "");
 
 function parseCfg(arg) {
@@ -50,6 +50,8 @@ function finish(result) {
   const text = result.lines.join("\n");
   console.log("[" + TITLE + "] " + text);
   if (isPanel) {
+    if (typeof $notification !== "undefined")
+      $notification.post("网易云" + TITLE, result.ok ? "任务完成" : "任务未完成", text);
     $done({ title: TITLE, content: text, icon: result.ok ? "checkmark.circle" : "exclamationmark.triangle",
             "icon-color": result.ok ? "#34C759" : "#FF9500" });
   } else {
