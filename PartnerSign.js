@@ -241,12 +241,19 @@ function markCommented(resourceId) {
   $persistentStore.write(JSON.stringify(list.slice(-200)), KEY_COMMENTED);
 }
 
-/* 单独调用歌曲评论接口发留言（评分接口 syncComment 实测不落评论区） */
+/* 单独调用歌曲评论接口发留言（评分接口 syncComment 实测不落评论区）
+   评论间隔至少 20 秒；一旦 code=250 操作频繁，本次运行不再继续发评论，
+   未发的下次运行自动补，避免越刷越封。 */
+let _lastCommentAt = 0;
+let _commentRateLimited = false;
 async function postSongComment(auth, work, comment) {
   if (!work || !work.resourceId) return " 评论失败 无歌曲ID";
   if (isCommented(work.resourceId)) return " 评论已发过";
+  if (_commentRateLimited) return " 评论暂缓 code=250 操作频繁，下次运行补";
   try {
-    await sleep(1);
+    const waitMs = _lastCommentAt + 20000 - Date.now();
+    if (_lastCommentAt && waitMs > 0) await sleep(Math.ceil(waitMs / 1000));
+    _lastCommentAt = Date.now();
     let cr = await weapiPost(auth, "https://music.163.com/weapi/resource/comments/add", {
       threadId: "R_SO_4_" + work.resourceId, content: comment,
     });
@@ -258,6 +265,7 @@ async function postSongComment(auth, work, comment) {
       else cr = { code: er.code, message: (er.message || er.msg || "") + "（weapi code=" + cr.code + "）" };
     }
     if (cr.code === 8821) throw new Error("评论需要行为验证码(8821)，已停止");
+    if (cr.code === 250) _commentRateLimited = true;
     if (cr.code === 200) { markCommented(work.resourceId); return " 评论已发"; }
     return " 评论失败 code=" + cr.code + " " + (cr.message || cr.msg || "");
   } catch (e) {
