@@ -161,6 +161,7 @@ async function run() {
       ev = await weapiPost(auth, "https://music.163.com/weapi/share/friends/resource",
         sharePayload);
     const eid = ev.event && (ev.event.id || ev.event.eventId);
+    lines.push("笔记配图确认 " + JSON.stringify((ev.event && ev.event.pics) || []).slice(0, 160));
     lines.push("发布带音乐笔记 " + (ev.code === 200 ? "成功" : "code=" + ev.code + " " + (ev.message || ev.msg || "")) +
                " 笔记" + note.length + "字");
     if (eid) {
