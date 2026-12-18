@@ -324,12 +324,20 @@ async function doWork(auth, work, taskId, isExtra, lines) {
     extraScore: JSON.stringify({ "1": CFG.score, "2": CFG.score, "3": CFG.score }),
   };
   if (isExtra) payload.extraResource = "true";
+  /* 乐评安审预检必须在评分前：跳过预检时评论不建立合伙人留言记录 */
+  let antispamText = "";
+  try {
+    const as = await weapiPost(auth, HOST + "/weapi/music/partner/custom/content/antispam", {
+      type: "comment", content: comment, taskId, workId: String(work.id),
+    });
+    if (as.code !== 200) antispamText = " 预检code=" + as.code;
+  } catch (e) { antispamText = " 预检失败"; }
   const r = await weapiPost(auth, HOST + "/weapi/music/partner/work/evaluate", payload);
   const accepted = r.code === 200 && r.data && r.data.evaluateRes === true;
   let commentText = "";
   if (accepted) commentText = await postSongComment(auth, work, comment);
   lines.push((accepted ? "✓ " : "✗ ") + (work.name || work.id) + " " + CFG.score + "星" +
-             commentText + (accepted ? "" : " code=" + r.code + " " + (r.message || r.msg || "")));
+             commentText + antispamText + (accepted ? "" : " code=" + r.code + " " + (r.message || r.msg || "")));
   if (r.code === 8821) throw new Error("需要行为验证码(8821)，已停止");
   return accepted;
 }
