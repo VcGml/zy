@@ -1,0 +1,16 @@
+#!name=网易云音乐合伙人任务
+#!desc=每天自动签到、听歌上报、评分、评论。开启 MITM 后打开一次网易云音乐 App 自动捕获 Cookie。参数在脚本 argument 里改：score星级 extra额外上限 wait间隔秒 comment是否评论。
+#!category=网易云
+#!author=VcGml
+
+[Panel]
+音乐合伙人 = script-name=音乐合伙人_面板,update-interval=86400
+
+[Script]
+音乐合伙人_获取Cookie = type=http-request,pattern=^https://((interface3?|interfacepc)\.music\.163\.com|music\.163\.com)/,script-path=https://raw.githubusercontent.com/VcGml/zy/main/PartnerSign2.js,script-update-interval=0,timeout=10
+音乐合伙人_定时 = type=cron,cronexp="10 8 * * *",script-path=https://raw.githubusercontent.com/VcGml/zy/main/PartnerSign2.js,script-update-interval=0,timeout=600,wake-system=1,argument=score=3&extra=5&wait=17&comment=1
+音乐合伙人_手动 = type=generic,script-path=https://raw.githubusercontent.com/VcGml/zy/main/PartnerSign2.js,script-update-interval=0,timeout=600,argument=manual&score=3&extra=5&wait=17&comment=1
+音乐合伙人_面板 = type=generic,script-path=https://raw.githubusercontent.com/VcGml/zy/main/PartnerSign2.js,script-update-interval=0,timeout=600,argument=panel&score=3&extra=5&wait=17&comment=1
+
+[MITM]
+hostname = %APPEND% interface.music.163.com, interface3.music.163.com, interfacepc.music.163.com, music.163.com
