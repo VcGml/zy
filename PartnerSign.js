@@ -145,6 +145,17 @@ async function run() {
     }
   } catch (e) { lines.push("分享推荐歌曲 失败 " + e.message); }
 
+
+  // 1.6) 黑胶乐签（月签打卡）
+  try {
+    const hist = await eapiPost(auth, "/api/vipnewcenter/app/level/user/checkin/history/detail", {});
+    const d = hist.data || {};
+    lines.push("黑胶乐签 code=" + hist.code + (d.monthCheckInTotalDay != null ? " 本月打卡" + d.monthCheckInTotalDay + "天" : "") +
+               (hist.code !== 200 ? " " + (hist.message || hist.msg || "") : ""));
+    const prize = await eapiPost(auth, "/api/vipnewcenter/app/level/user/checkin/month-prize/list", {});
+    lines.push("黑胶月签奖励 code=" + prize.code);
+  } catch (e) { lines.push("黑胶乐签 失败 " + e.message); }
+
   if (CFG.debug) {
     lines.unshift("Cookie: MUSIC_U " + (auth.u ? "有(" + auth.u.length + "字符)" : "无") +
                   " / __csrf " + (auth.csrf ? "有" : "无"));
