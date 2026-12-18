@@ -235,7 +235,7 @@ async function doWork(auth, work, taskId, isExtra, lines) {
     taskId, workId: work.id, score: String(CFG.score),
     tags: tagSuffix.map((t) => CFG.score + "-" + t).join(","),
     customTags: "[]",
-    comment, syncYunCircle: "true", syncComment: "true",
+    comment, syncYunCircle: "true", syncComment: "false", // 评论改走歌曲评论接口单独发，避免 syncComment 不生效
     source: "mp-music-partner",
     // 额外评分：1=歌词 2=旋律 3=演唱
     extraScore: JSON.stringify({ "1": CFG.score, "2": CFG.score, "3": CFG.score }),
@@ -243,8 +243,28 @@ async function doWork(auth, work, taskId, isExtra, lines) {
   if (isExtra) payload.extraResource = "true";
   const r = await weapiPost(auth, HOST + "/weapi/music/partner/work/evaluate", payload);
   const accepted = r.code === 200 && r.data && r.data.evaluateRes === true;
+  let commentText = "";
+  if (accepted) {
+    // 评分接口的 syncComment 实测不落评论区，单独调用歌曲评论接口发同一条留言
+    if (!work.resourceId) {
+      commentText = " 评论失败 无歌曲ID";
+    } else {
+      try {
+        await sleep(1);
+        const cr = await weapiPost(auth, "https://music.163.com/weapi/resource/comments/add", {
+          threadId: "R_SO_4_" + work.resourceId, content: comment,
+        });
+        commentText = cr.code === 200 ? " 评论已发" :
+          " 评论失败 code=" + cr.code + " " + (cr.message || cr.msg || "");
+        if (cr.code === 8821) throw new Error("评论需要行为验证码(8821)，已停止");
+      } catch (e) {
+        if (String(e.message || e).indexOf("8821") >= 0) throw e;
+        commentText = " 评论失败 " + e.message;
+      }
+    }
+  }
   lines.push((accepted ? "✓ " : "✗ ") + (work.name || work.id) + " " + CFG.score + "星" +
-             (comment ? "+评论" : "") + (accepted ? "" : " code=" + r.code + " " + (r.message || r.msg || "")));
+             commentText + (accepted ? "" : " code=" + r.code + " " + (r.message || r.msg || "")));
   if (r.code === 8821) throw new Error("需要行为验证码(8821)，已停止");
   return accepted;
 }
