@@ -318,9 +318,10 @@ async function uploadPic(auth, picUrl, lines) {
   lines.push("配图信息 " + (info && info.code === 200 && pi ? "成功" : "code=" + (info && info.code)) +
              (pi ? " originId=" + pi.originId : " " + JSON.stringify(info).slice(0, 120)));
   if (!pi) return null;
-  // pics 只带服务端认的四个字段
-  return { originId: pi.originId, squareId: pi.squareId,
-           rectangleId: pi.rectangleId, format: "jpeg" };
+  // pics 带完整 picInfo（含 originUrl/squareUrl/rectangleUrl），只带四个 id 字段时 App 里实际不显示图
+  pi.format = pi.format || "jpeg";
+  lines.push("配图字段 " + Object.keys(pi).join(","));
+  return pi;
 }
 
 function ensureCsrf(auth, lines) {
