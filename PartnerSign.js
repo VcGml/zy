@@ -149,7 +149,7 @@ async function run() {
       if (pic) lines.push("随机配图 " + pic);
     } catch (e) { lines.push("获取配图失败 " + e.message); }
     const sharePayload = { type: "song", msg: note, id: songId };
-    if (pic) sharePayload.pics = JSON.stringify([{ url: pic }]);
+    if (pic) { sharePayload.picUrl = pic; sharePayload.pics = JSON.stringify([pic]); }
     let ev = await eapiPost(auth, "/api/note/share/friends/resource", sharePayload);
     // code=250 是分享风控，立刻换接口重试只会加重，不再重试
     if (ev.code !== 200 && ev.code !== 250)
