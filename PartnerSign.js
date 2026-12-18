@@ -91,6 +91,7 @@ async function run() {
   const auth = getAuth();
   if (!auth.u) return { ok: false, lines: ["还没有 Cookie", "开启 MITM 后打开一次网易云音乐 App"] };
   const lines = [];
+  await ensureCsrf(auth, lines);
 
   // 1) 签到（每日 + 云贝，已签到返回 -2 属正常）
   for (const [name, url, payload] of [
@@ -105,8 +106,8 @@ async function run() {
 
   // 2) 基础任务：听歌 + 评分 + 评论
   const daily = await apiGet(auth, HOST + "/api/music/partner/daily/task/get");
-  if (daily.code === 301 || daily.code === 8821)
-    return { ok: false, lines: lines.concat("合伙人任务 code=" + daily.code + "，Cookie 失效或需验证") };
+  if (daily.code !== 200)
+    return { ok: false, lines: lines.concat("合伙人任务 code=" + daily.code + " " + (daily.message || daily.msg || "")) };
   const task = daily.data || {};
   const works = Array.isArray(task.works) ? task.works : [];
   lines.push("基础任务 " + (task.completedCount || 0) + "/" + (task.count || works.length));
@@ -161,6 +162,33 @@ async function doWork(auth, work, taskId, isExtra, lines) {
   return accepted;
 }
 
+
+/* App 捕获的 Cookie 常缺 __csrf，weapi 会因此失败；先访问网页版补齐 */
+function ensureCsrf(auth, lines) {
+  if (auth.csrf) return Promise.resolve();
+  return new Promise((resolve) => {
+    $httpClient.get({
+      url: "https://music.163.com/", timeout: 15,
+      headers: { "Cookie": auth.cookie,
+                 "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36" },
+    }, (err, resp) => {
+      try {
+        const h = (resp && resp.headers) || {};
+        let setCookie = "";
+        Object.keys(h).forEach((k) => { if (k.toLowerCase() === "set-cookie") setCookie = String(h[k]); });
+        const csrf = (setCookie.match(/__csrf=([^;,\s]+)/) || [])[1];
+        if (csrf) {
+          auth.csrf = csrf;
+          auth.cookie = "MUSIC_U=" + auth.u + "; __csrf=" + csrf;
+          $persistentStore.write(csrf, KEY_CSRF);
+          lines.push("已自动补齐 __csrf");
+        } else lines.push("未能补齐 __csrf，weapi 可能失败");
+      } catch (e) { lines.push("补齐 __csrf 失败: " + e); }
+      resolve();
+    });
+  });
+}
+
 function apiGet(auth, url) {
   return new Promise((resolve, reject) => {
     $httpClient.get({
@@ -181,7 +209,7 @@ function weapiPost(auth, url, payload) {
     $httpClient.post({
       url: url + "?csrf_token=" + encodeURIComponent(auth.csrf), timeout: 20,
       headers: { "Content-Type": "application/x-www-form-urlencoded", "Cookie": auth.cookie,
-                 "Referer": "https://mp.music.163.com/",
+                 "Referer": url.indexOf("interface.music") >= 0 ? "https://mp.music.163.com/" : "https://music.163.com/",
                  "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36" },
       body: "params=" + encodeURIComponent(enc.params) + "&encSecKey=" + encodeURIComponent(enc.encSecKey),
     }, (err, resp, data) => {
