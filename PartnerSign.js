@@ -196,7 +196,7 @@ async function run() {
   lines.push("基础任务 " + (task.completedCount || 0) + "/" + (task.count || works.length));
   let doneBasic = 0;
   for (const row of works) {
-    if (row.completed) { await backfillComment(auth, row.work, lines); continue; }
+    if (row.completed) continue;
     const ok = await doWork(auth, row.work, task.id, false, lines);
     if (ok) doneBasic++;
     await sleep(CFG.wait);
@@ -208,13 +208,9 @@ async function run() {
   if (CFG.extra > 0) {
     const extra = await apiGet(auth, HOST + "/api/music/partner/extra/wait/evaluate/work/list");
     const rows = Array.isArray(extra.data) ? extra.data : [];
-    let backfilledExtra = 0;
     for (const row of rows) {
-      if (row.completed) {
-        if (backfilledExtra < CFG.extra && await backfillComment(auth, row.work, lines)) backfilledExtra++;
-        continue;
-      }
       if (doneExtra >= CFG.extra) break;
+      if (row.completed) continue;
       const ok = await doWork(auth, row.work, task.id, true, lines);
       if (ok) doneExtra++;
       await sleep(CFG.wait);
@@ -243,13 +239,13 @@ function markCommented(resourceId) {
 
 /* 单独调用歌曲评论接口发留言（评分接口 syncComment 实测不落评论区）
    评论间隔至少 20 秒；一旦 code=250 操作频繁，本次运行不再继续发评论，
-   未发的下次运行自动补，避免越刷越封。 */
+   避免越刷越封。 */
 let _lastCommentAt = 0;
 let _commentRateLimited = false;
 async function postSongComment(auth, work, comment) {
   if (!work || !work.resourceId) return " 评论失败 无歌曲ID";
   if (isCommented(work.resourceId)) return " 评论已发过";
-  if (_commentRateLimited) return " 评论暂缓 code=250 操作频繁，下次运行补";
+  if (_commentRateLimited) return " 评论暂缓 code=250 操作频繁";
   try {
     const waitMs = _lastCommentAt + 20000 - Date.now();
     if (_lastCommentAt && waitMs > 0) await sleep(Math.ceil(waitMs / 1000));
@@ -272,15 +268,6 @@ async function postSongComment(auth, work, comment) {
     if (String(e.message || e).indexOf("8821") >= 0) throw e;
     return " 评论失败 " + e.message;
   }
-}
-
-/* 已打分但没评论的歌曲补发评论（今天已补过的不重复） */
-async function backfillComment(auth, work, lines) {
-  if (!work || !work.resourceId || isCommented(work.resourceId)) return false;
-  const text = await postSongComment(auth, work, nextComment());
-  lines.push("补评论 " + (work.name || work.id) + text);
-  await sleep(2);
-  return true;
 }
 
 /* 单首：听歌上报 → 评分(带评论) */
