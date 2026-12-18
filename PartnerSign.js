@@ -261,8 +261,14 @@ async function run() {
     }
   }
 
-  // 4) 全部打分完成后，再逐首去歌曲评论区发表乐评
-  for (const work of scoredWorks.slice(0, 10)) {
+  // 4) 全部打分完成后，从本次打分任务歌曲中随机挑 3 首去歌曲评论区发表评论
+  const seen = new Set();
+  const candidates = scoredWorks.filter((w) => w && w.resourceId && !seen.has(w.resourceId) && seen.add(w.resourceId));
+  for (let i = candidates.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+  }
+  for (const work of candidates.slice(0, 3)) {
     lines.push("歌曲评论 " + (work.name || work.id) + await publishReview(auth, work));
     await sleep(CFG.wait);
   }
