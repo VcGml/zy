@@ -117,14 +117,19 @@ async function run() {
   // 1.5) 每日分享推荐一首歌曲（笔记写满20字），随后删除对应笔记
   try {
     const note = "今日推荐这首歌给大家，旋律动听歌词走心，越听越有感觉，值得单曲循环一整天。";
-    const ev = await weapiPost(auth, "https://music.163.com/weapi/share/friends/resource",
+    let ev = await eapiPost(auth, "/api/note/share/friends/resource",
       { type: "song", msg: note, id: "65528" });
+    if (ev.code !== 200)
+      ev = await weapiPost(auth, "https://music.163.com/weapi/share/friends/resource",
+        { type: "song", msg: note, id: "65528" });
     const eid = ev.event && (ev.event.id || ev.event.eventId);
     lines.push("分享推荐歌曲 " + (ev.code === 200 ? "成功" : "code=" + ev.code + " " + (ev.message || ev.msg || "")) +
                " 笔记" + note.length + "字");
     if (eid) {
       await sleep(2);
-      const del = await weapiPost(auth, "https://music.163.com/weapi/event/delete", { id: eid });
+      let del = await eapiPost(auth, "/api/event/delete", { id: eid });
+      if (del.code !== 200)
+        del = await weapiPost(auth, "https://music.163.com/weapi/event/delete", { id: eid });
       lines.push("删除分享笔记 " + (del.code === 200 ? "成功" : "code=" + del.code));
     }
   } catch (e) { lines.push("分享推荐歌曲 失败 " + e.message); }
@@ -207,6 +212,27 @@ async function doWork(auth, work, taskId, isExtra, lines) {
 
 
 /* App 捕获的 Cookie 常缺 __csrf，weapi 会因此失败；先访问网页版补齐 */
+
+function eapiPost(auth, apiPath, payload) {
+  const header = { os: "iOS", appver: "9.1.65", osver: "18.0", requestId: String(Date.now()) };
+  if (auth.u) header.MUSIC_U = auth.u;
+  const text = JSON.stringify(Object.assign({}, payload || {}, { header }));
+  const digest = md5("nobody" + apiPath + "use" + text + "md5forencrypt");
+  const data = apiPath + "-36cd479b6b5-" + text + "-36cd479b6b5-" + digest;
+  const params = bytesToHex(aesEcbEncrypt(utf8Bytes(data), utf8Bytes("e82ckenh8dichen8"))).toUpperCase();
+  return new Promise((resolve, reject) => {
+    $httpClient.post({
+      url: "https://interface3.music.163.com/eapi" + apiPath.replace(/^\/api/, ""),
+      headers: { "Content-Type": "application/x-www-form-urlencoded", "Cookie": auth.cookie,
+                 "User-Agent": "NeteaseMusic/9.1.65 (iPhone; iOS 18.0; Scale/3.00)", "Referer": "https://music.163.com/" },
+      body: "params=" + params, timeout: 20,
+    }, (err, resp, body) => {
+      if (err) return reject(new Error(String(err)));
+      try { resolve(JSON.parse(body)); } catch (e) { reject(new Error("响应非JSON " + String(body).slice(0, 80))); }
+    });
+  });
+}
+
 function ensureCsrf(auth, lines) {
   if (auth.csrf) return Promise.resolve();
   return new Promise((resolve) => {
