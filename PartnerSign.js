@@ -306,7 +306,7 @@ async function run() {
 
 /* 合伙人歌曲推荐列表：尝试已知接口，提取歌曲 */
 async function getRecommendWorks(auth, lines) {
-  const paths = ["/xeapi/music/partner/home/get", "/api/music/partner/home/get"];
+  const paths = ["/api/music/partner/daily/task/get", "/api/music/partner/song/pick/right/get"];
   for (const path of paths) {
     try {
       const r = await apiGet(auth, HOST + path);
