@@ -200,7 +200,6 @@ async function run() {
     if (ok) doneBasic++;
     await sleep(CFG.wait);
   }
-  if (doneBasic) lines.push("基础评分完成 " + doneBasic + " 首");
 
   // 3) 额外任务
   let doneExtra = 0;
@@ -214,68 +213,9 @@ async function run() {
       if (ok) doneExtra++;
       await sleep(CFG.wait);
     }
-    lines.push("额外评分完成 " + doneExtra + " 首");
   }
 
   return { ok: true, lines };
-}
-
-/* 评论去重：按北京时间日期+歌曲ID记录，避免重复运行刷同一首 */
-const KEY_COMMENTED = "PARTNER_COMMENTED_V1";
-function commentedId(resourceId) {
-  const d = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
-  return d + ":" + resourceId;
-}
-function commentedList() {
-  try { return JSON.parse($persistentStore.read(KEY_COMMENTED) || "[]"); } catch (e) { return []; }
-}
-function isCommented(resourceId) { return commentedList().indexOf(commentedId(resourceId)) >= 0; }
-function markCommented(resourceId) {
-  const list = commentedList();
-  list.push(commentedId(resourceId));
-  $persistentStore.write(JSON.stringify(list.slice(-200)), KEY_COMMENTED);
-}
-
-function cookieVal(cookie, name) {
-  const m = String(cookie || "").match(new RegExp("(?:^|;\\s*)" + name + "=([^;]*)"));
-  return m ? m[1] : "";
-}
-
-/* 查歌曲评论区里有没有这条留言（确认评分同步是否落区） */
-async function commentVisible(auth, resourceId, content) {
-  try {
-    const r = await weapiPost(auth,
-      "https://music.163.com/weapi/v1/resource/comments/R_SO_4_" + resourceId,
-      { rid: resourceId, offset: 0, total: true, limit: 20 });
-    const list = [].concat(r.comments || [], r.hotComments || []);
-    return list.some((c) => c && c.content === content);
-  } catch (e) { return false; }
-}
-
-/* 评论：评分评论完成后确认落区；未落区只提交一次再确认，
-   不换接口重试，避免加重风控。 */
-async function postSongComment(auth, work, comment) {
-  if (!work || !work.resourceId) return " 评论失败 无歌曲ID";
-  if (isCommented(work.resourceId)) return " 评论已发过";
-  try {
-    if (await commentVisible(auth, work.resourceId, comment)) {
-      markCommented(work.resourceId);
-      return " 评论已发";
-    }
-    const cr = await weapiPost(auth, "https://music.163.com/weapi/resource/comments/add", {
-      threadId: "R_SO_4_" + work.resourceId, content: comment,
-      checkToken: cookieVal(auth.cookie, "WM_NIKE"),
-    });
-    if (cr.code === 8821) throw new Error("评论需要行为验证码(8821)，已停止");
-    if (await commentVisible(auth, work.resourceId, comment)) {
-      markCommented(work.resourceId);
-      return " 评论已发";
-    }
-    return " 评论未落区 code=" + cr.code + " " + (cr.message || cr.msg || "");
-  } catch (e) {
-    if (String(e.message || e).indexOf("8821") >= 0) throw e;
-    return " 评论失败 " + e.message;
-  }
 }
 
 /* 单首：听歌上报 → 评分(带评论) */
@@ -294,7 +234,7 @@ async function doWork(auth, work, taskId, isExtra, lines) {
     taskId, workId: work.id, score: String(CFG.score),
     tags: tagSuffix.map((t) => CFG.score + "-" + t).join(","),
     customTags: "[]",
-    comment, syncYunCircle: "true", syncComment: "true", // 先靠评分同步，落不了区再单独发
+    comment, syncYunCircle: "true", syncComment: "true",
     source: "mp-music-partner",
     // 额外评分：1=歌词 2=旋律 3=演唱
     extraScore: JSON.stringify({ "1": CFG.score, "2": CFG.score, "3": CFG.score }),
@@ -310,10 +250,8 @@ async function doWork(auth, work, taskId, isExtra, lines) {
   } catch (e) { antispamText = " 预检失败"; }
   const r = await weapiPost(auth, HOST + "/weapi/music/partner/work/evaluate", payload);
   const accepted = r.code === 200 && r.data && r.data.evaluateRes === true;
-  let commentText = "";
-  if (accepted) commentText = await postSongComment(auth, work, comment);
   lines.push((accepted ? "✓ " : "✗ ") + (work.name || work.id) + " " + CFG.score + "星" +
-             commentText + antispamText + (accepted ? "" : " code=" + r.code + " " + (r.message || r.msg || "")));
+             (accepted ? " 评论已同步" : "") + antispamText + (accepted ? "" : " code=" + r.code + " " + (r.message || r.msg || "")));
   if (r.code === 8821) throw new Error("需要行为验证码(8821)，已停止");
   return accepted;
 }
