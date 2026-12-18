@@ -55,6 +55,13 @@ async function publishReview(auth, work) {
   if (!work || !work.resourceId) return " 乐评失败 无歌曲ID";
   if (songCommentedList().indexOf(songCommentedId(work.resourceId)) >= 0) return " 乐评已发过";
   try {
+    // 推荐页要求聆听13秒后才可推荐：先上报播放结束
+    try {
+      await weapiPost(auth, HOST + "/weapi/partner/resource/interact/report", {
+        workId: work.id || "", resourceId: work.resourceId || "", bizResourceId: "", interactType: "PLAY_END",
+      });
+    } catch (e) {}
+    await sleep(2);
     const content = nextReview();
     const cr = await weapiPost(auth, "https://music.163.com/weapi/resource/comments/add", {
       threadId: "R_SO_4_" + work.resourceId, content,
@@ -306,7 +313,7 @@ function extractWorks(data) {
     const work = v.work || v;
     const rid = work.resourceId || work.songId || (work.song && work.song.id);
     const name = work.name || (work.song && work.song.name);
-    if (rid && name) out.push({ resourceId: rid, name: name });
+    if (rid && name) out.push({ resourceId: rid, name: name, id: work.id || v.id || "" });
     Object.values(v).forEach(walk);
   };
   walk(data);
