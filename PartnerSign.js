@@ -252,13 +252,12 @@ async function commentVisible(auth, resourceId, content) {
   } catch (e) { return false; }
 }
 
-/* 评论：评分同步后先等风控冷却再确认落区；未落区只提交一次，
-   提交后再等冷却确认，不立刻换接口重试，避免加重风控。 */
+/* 评论：评分评论完成后确认落区；未落区只提交一次再确认，
+   不换接口重试，避免加重风控。 */
 async function postSongComment(auth, work, comment) {
   if (!work || !work.resourceId) return " 评论失败 无歌曲ID";
   if (isCommented(work.resourceId)) return " 评论已发过";
   try {
-    await sleep(15);
     if (await commentVisible(auth, work.resourceId, comment)) {
       markCommented(work.resourceId);
       return " 评论已发";
@@ -268,7 +267,6 @@ async function postSongComment(auth, work, comment) {
       checkToken: cookieVal(auth.cookie, "WM_NIKE"),
     });
     if (cr.code === 8821) throw new Error("评论需要行为验证码(8821)，已停止");
-    await sleep(15);
     if (await commentVisible(auth, work.resourceId, comment)) {
       markCommented(work.resourceId);
       return " 评论已发";
