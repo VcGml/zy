@@ -131,6 +131,40 @@ async function run() {
       { songId: CFG.song || "65528", reason: "有些美好会迟到，但音乐能带你找到", scene: "", yunbeiNum: 10, fromUserId: -1 });
   }
 
+
+  // 5.5) 做任务得云贝：拉全部任务列表，按名称自动做未完成的
+  try {
+    const all = await weapiPost(auth, W + "/usertool/task/list/all", {});
+    const tasks = Array.isArray(all.data) ? all.data : [];
+    lines.push("云贝任务共 " + tasks.length + " 项");
+    const songId = CFG.song || "65528";
+    for (const t of tasks) {
+      const name = t.taskName || t.name || t.title || ("任务" + (t.taskId || ""));
+      const done = t.status === 2 || t.completed || t.userTaskId > 0;
+      lines.push((done ? "✓ " : "· ") + name + (t.point ? " +" + t.point + "云贝" : ""));
+      if (done) continue;
+      if (/听歌|播放|收听/.test(name)) {
+        await step("  做:" + name, W + "/feedback/weblog", { logs: JSON.stringify([{ action: "play", json: { id: Number(songId), type: "song", time: 180, end: "playend", source: "list", mainsite: 1 } }]) });
+      } else if (/评论/.test(name)) {
+        const c = await step("  做:" + name, W + "/v1/resource/comments/add", { threadId: "R_SO_4_" + songId, content: "好听，值得循环。" });
+        const cid = c && c.comment && c.comment.commentId;
+        if (cid) await step("  删评论", W + "/v1/resource/comments/delete", { threadId: "R_SO_4_" + songId, commentId: cid });
+      } else if (/点赞|喜欢/.test(name)) {
+        await step("  做:" + name, W + "/radio/like", { trackId: songId, like: true, time: 25 });
+      } else if (/收藏|歌单/.test(name) && !/分享|动态/.test(name)) {
+        await step("  做:" + name, W + "/playlist/subscribe", { id: playlistId });
+        await step("  取消收藏", W + "/playlist/unsubscribe", { id: playlistId });
+      } else if (/商城/.test(name)) {
+        await step("  做:" + name, W + "/yunbei/task/visit/mall", {});
+      } else if (/会员/.test(name)) {
+        await step("  做:" + name, W + "/music-vip-membership/client/vip/info", {});
+      } else if (/分享|动态/.test(name)) {
+        await step("  做:" + name, W + "/share/friends/resource", { type: "playlist", msg: "每日分享", id: playlistId });
+      }
+      await sleep(1);
+    }
+  } catch (e) { lines.push("任务列表 失败 " + e.message); }
+
   // 6) 领取所有可领云贝
   await sleep(2);
   let claimed = 0;
