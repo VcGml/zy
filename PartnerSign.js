@@ -167,7 +167,7 @@ async function doWork(auth, work, taskId, isExtra, lines) {
     });
   } catch (e) { console.log("listen report: " + e); }
   await sleep(2);
-  const comment = CFG.comment ? nextComment() : "";
+  const comment = nextComment(); // 每次打分必带评论留言
   const tagSuffix = CFG.score <= 2 ? ["A-1", "B-1", "C-1", "D-1", "D-2"]
                                      : ["A-1", "A-2", "B-1", "C-1", "D-1", "D-2", "E-1", "E-2"];
   const payload = {
