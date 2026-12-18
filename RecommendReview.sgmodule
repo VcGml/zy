@@ -7,8 +7,8 @@
 推荐乐评测试 = script-name=推荐乐评_手动,update-interval=86400
 
 [Script]
-推荐乐评_获取Cookie = type=http-request,pattern=^https://((interface3?|interfacepc)\.music\.163\.com|music\.163\.com)/,script-path=https://raw.githubusercontent.com/VcGml/zy/main/RecommendReview.js,script-update-interval=0,timeout=10
-推荐乐评_手动 = type=generic,script-path=https://raw.githubusercontent.com/VcGml/zy/main/RecommendReview.js,script-update-interval=0,timeout=300
+推荐乐评_获取Cookie = type=http-request,pattern=^https://((interface3?|interfacepc)\.music\.163\.com|music\.163\.com)/,script-path=https://raw.githubusercontent.com/VcGml/zy/main/RecommendReview2.js,script-update-interval=0,timeout=10
+推荐乐评_手动 = type=generic,script-path=https://raw.githubusercontent.com/VcGml/zy/main/RecommendReview2.js,script-update-interval=0,timeout=300
 
 [MITM]
 hostname = %APPEND% interface.music.163.com, interface3.music.163.com, interfacepc.music.163.com, music.163.com
