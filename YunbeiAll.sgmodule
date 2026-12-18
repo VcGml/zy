@@ -1,0 +1,16 @@
+#!name=网易云赚云贝全部任务
+#!desc=每天08:20自动：签到、访问商城、浏览会员中心、分享歌单、发布动态、领取全部云贝。开启MITM打开一次网易云App捕获Cookie。参数 rcmd=1 开启云贝推歌。
+#!category=网易云
+#!author=VcGml
+
+[Panel]
+云贝任务 = script-name=云贝任务_面板,update-interval=86400
+
+[Script]
+云贝任务_获取Cookie = type=http-request,pattern=^https://((interface3?|interfacepc)\.music\.163\.com|music\.163\.com)/,script-path=https://cdn.jsdelivr.net/gh/VcGml/zy@main/YunbeiAll.js,script-update-interval=0,timeout=10
+云贝任务_定时 = type=cron,cronexp="20 8 * * *",script-path=https://cdn.jsdelivr.net/gh/VcGml/zy@main/YunbeiAll.js,script-update-interval=0,timeout=300,wake-system=1,argument=rcmd=0
+云贝任务_手动 = type=generic,script-path=https://cdn.jsdelivr.net/gh/VcGml/zy@main/YunbeiAll.js,script-update-interval=0,timeout=300,argument=manual&rcmd=0
+云贝任务_面板 = type=generic,script-path=https://cdn.jsdelivr.net/gh/VcGml/zy@main/YunbeiAll.js,script-update-interval=0,timeout=300,argument=panel&rcmd=0
+
+[MITM]
+hostname = %APPEND% interface.music.163.com, interface3.music.163.com, interfacepc.music.163.com, music.163.com
