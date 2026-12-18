@@ -67,7 +67,7 @@ async function publishReview(auth, work) {
     const payload = { threadId: "R_SO_4_" + work.resourceId, content };
     const checkToken = cookieVal(auth.cookie, "WM_NIKE");
     if (checkToken) payload.checkToken = checkToken;
-    const cr = await eapiPost(auth, "/api/resource/comments/add", payload);
+    const cr = await eapiPost(auth, "/api/v1/resource/comments/add", payload);
     if (cr.code === 8821) throw new Error("乐评需要行为验证码(8821)，已停止");
     if (cr.code === 200) {
       const cid = cr.comment && (cr.comment.commentId || cr.comment.id);
