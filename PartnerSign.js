@@ -38,6 +38,7 @@ function parseCfg(arg) {
     wait: Math.min(30, Math.max(2, get("wait", 8))),
     comment: get("comment", 1) !== 0,
     signOnly: arg.indexOf("signonly") >= 0,
+    debug: arg.indexOf("debug") >= 0,
   };
 }
 
@@ -108,6 +109,17 @@ async function run() {
   }
 
   if (CFG.signOnly) return { ok: true, lines };
+  if (CFG.debug) {
+    lines.unshift("Cookie: MUSIC_U " + (auth.u ? "有(" + auth.u.length + "字符)" : "无") +
+                  " / __csrf " + (auth.csrf ? "有" : "无"));
+    try {
+      const daily = await apiGet(auth, HOST + "/api/music/partner/daily/task/get");
+      const t = daily.data || {};
+      lines.push("合伙人任务 code=" + daily.code + " " + (daily.message || daily.msg || "") +
+                 " 进度 " + (t.completedCount ?? "-") + "/" + (t.count ?? "-"));
+    } catch (e) { lines.push("合伙人任务 请求失败 " + e.message); }
+    return { ok: true, lines };
+  }
 
   // 2) 基础任务：听歌 + 评分 + 评论
   const daily = await apiGet(auth, HOST + "/api/music/partner/daily/task/get");
