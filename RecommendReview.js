@@ -122,18 +122,23 @@ async function getRecommendWorks(auth, lines) {
   return [];
 }
 function extractWorks(data) {
-  const out = [];
-  const walk = (v) => {
+  // 只取「歌曲推荐」页签的歌曲，排除「歌曲评定/打分」任务里的歌曲
+  const rec = [], other = [];
+  const walk = (v, path) => {
     if (!v || typeof v !== "object") return;
-    if (Array.isArray(v)) { v.forEach(walk); return; }
+    if (Array.isArray(v)) { v.forEach((x) => walk(x, path)); return; }
     const work = v.work || v;
     const rid = work.resourceId || work.songId || work.id || (work.song && work.song.id);
-    if (rid && (work.name || (work.song && work.song.name)))
-      out.push({ resourceId: rid, name: work.name || work.song.name });
-    Object.values(v).forEach(walk);
+    const name = work.name || (work.song && work.song.name);
+    if (rid && name) {
+      const item = { resourceId: rid, name: name };
+      if (/rcmd|recommend|pick|songpick/i.test(path)) rec.push(item);
+      else if (!/evaluate|extra|wait|score/i.test(path)) other.push(item);
+    }
+    Object.entries(v).forEach(([k, val]) => walk(val, path + "." + k));
   };
-  walk(data);
-  return out;
+  walk(data, "");
+  return rec.length ? rec : other;
 }
 
 function eapiPost(auth, apiPath, payload) {
