@@ -205,7 +205,9 @@ async function run() {
     } catch (e) { lines.push(name + " 失败 " + e.message); return {}; }
   };
   const nt = await estep("新任务列表", "/api/new/yunbei/task/list/all", {});
-  const ntasks = (nt.data && (nt.data.tasks || nt.data.list || nt.data)) || [];
+  lines.push("新列表data字段:" + (nt.data ? Object.keys(nt.data).join(",") : "无"));
+  lines.push("新列表片段:" + JSON.stringify(nt.data || {}).slice(0, 300));
+  const ntasks = (nt.data && (nt.data.tasks || nt.data.list || nt.data.taskList || nt.data)) || [];
   if (Array.isArray(ntasks)) {
     lines.push("新任务共 " + ntasks.length + " 项" + (ntasks[0] ? " 字段:" + Object.keys(ntasks[0]).join(",") : ""));
     for (const t of ntasks) {
@@ -213,7 +215,8 @@ async function run() {
       if (tid) await estep("点击任务" + tid, "/api/yunbei/click/task", { taskId: tid });
     }
   }
-  await estep("预约信息", "/api/new/yunbei/activity/reserve/info", {});
+  const ri = await estep("预约信息", "/api/new/yunbei/activity/reserve/info", {});
+  lines.push("预约片段:" + JSON.stringify(ri.data || {}).slice(0, 300));
   await estep("预约领云贝", "/api/new/yunbei/activity/reserve/booked", {});
   await estep("预约奖励领取", "/api/new/yunbei/activity/reserve/reward/receive", {});
   await estep("开箱信息", "/api/new/yunbei/treasure/chest/detail/info", {});
