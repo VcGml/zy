@@ -68,7 +68,7 @@ function parseCfg(arg) {
   const get = (k, d) => { const m = arg.match(new RegExp(k + "=([0-9]+)")); return m ? Number(m[1]) : d; };
   return {
     score: Math.min(5, Math.max(1, get("score", 3))),
-    extra: Math.min(15, Math.max(0, get("extra", 7))),
+    extra: Math.min(15, Math.max(0, get("extra", 5))),
     wait: Math.min(30, Math.max(2, get("wait", 8))),
     comment: get("comment", 1) !== 0,
     signOnly: arg.indexOf("signonly") >= 0,
@@ -223,11 +223,13 @@ async function run() {
     return { ok: false, lines: lines.concat("合伙人任务 code=" + daily.code + " " + (daily.message || daily.msg || "")) };
   const task = daily.data || {};
   const works = Array.isArray(task.works) ? task.works : [];
-  let doneBasic = 0;
+  const scoredWorks = [];
+  let totalScored = works.filter((row) => row.completed).length;
   for (const row of works) {
+    if (totalScored >= 10) break;
     if (row.completed) continue;
     const ok = await doWork(auth, row.work, task.id, false, lines);
-    if (ok) doneBasic++;
+    if (ok) { totalScored++; scoredWorks.push(row.work); }
     await sleep(CFG.wait);
   }
 
@@ -237,12 +239,18 @@ async function run() {
     const extra = await apiGet(auth, HOST + "/api/music/partner/extra/wait/evaluate/work/list");
     const rows = Array.isArray(extra.data) ? extra.data : [];
     for (const row of rows) {
-      if (doneExtra >= CFG.extra) break;
+      if (doneExtra >= CFG.extra || totalScored >= 10) break;
       if (row.completed) continue;
       const ok = await doWork(auth, row.work, task.id, true, lines);
-      if (ok) doneExtra++;
+      if (ok) { doneExtra++; totalScored++; scoredWorks.push(row.work); }
       await sleep(CFG.wait);
     }
+  }
+
+  // 4) 全部打分完成后，再逐首去歌曲评论区发表乐评
+  for (const work of scoredWorks) {
+    lines.push("乐评 " + (work.name || work.id) + await publishReview(auth, work));
+    await sleep(CFG.wait);
   }
 
   return { ok: true, lines };
@@ -280,9 +288,8 @@ async function doWork(auth, work, taskId, isExtra, lines) {
   } catch (e) { antispamText = " 预检失败"; }
   const r = await weapiPost(auth, HOST + "/weapi/music/partner/work/evaluate", payload);
   const accepted = r.code === 200 && r.data && r.data.evaluateRes === true;
-  const reviewText = accepted ? await publishReview(auth, work) : "";
   lines.push((accepted ? "✓ " : "✗ ") + (work.name || work.id) + " " + CFG.score + "星" +
-             (accepted ? " 评论已同步" : "") + reviewText + antispamText + (accepted ? "" : " code=" + r.code + " " + (r.message || r.msg || "")));
+             (accepted ? " 评论已同步" : "") + antispamText + (accepted ? "" : " code=" + r.code + " " + (r.message || r.msg || "")));
   if (r.code === 8821) throw new Error("需要行为验证码(8821)，已停止");
   return accepted;
 }
