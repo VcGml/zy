@@ -37,7 +37,9 @@ function notify(subtitle, body) {
 function captureCookie() {
   try {
     const headers = $request.headers || {};
-    const cookie = headers["Cookie"] || headers["cookie"] || "";
+    let cookie = "";
+    Object.keys(headers).forEach((k) => { if (k.toLowerCase() === "cookie") cookie = headers[k]; });
+    console.log(`capture check ${$request.url || ""} hasMUSIC_U=${/MUSIC_U=/.test(cookie)}`);
     if (/MUSIC_U=/.test(cookie)) {
       const old = $persistentStore.read(STORE_KEY) || "";
       const oldU = (old.match(/MUSIC_U=([^;]+)/) || [])[1] || "";
@@ -143,14 +145,15 @@ function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
 
 /* ---------------- eapi 请求 ---------------- */
 function eapi(cookie, apiPath, payload) {
-  const body = Object.assign({}, payload, {
-    header: {
-      os: "iOS",
-      appver: "9.1.65",
-      osver: "18.0",
-      requestId: String(Date.now()),
-    },
-  });
+  const header = {
+    os: "iOS",
+    appver: "9.1.65",
+    osver: "18.0",
+    requestId: String(Date.now()),
+  };
+  const musicU = (cookie.match(/MUSIC_U=([^;]+)/) || [])[1];
+  if (musicU) header.MUSIC_U = musicU;
+  const body = Object.assign({}, payload, { header });
   const text = JSON.stringify(body);
   const digest = md5(`nobody${apiPath}use${text}md5forencrypt`);
   const data = `${apiPath}-36cd479b6b5-${text}-36cd479b6b5-${digest}`;
