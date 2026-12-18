@@ -15,7 +15,6 @@
 const KEY_U = "PARTNER_MUSIC_U";
 const KEY_CSRF = "PARTNER_CSRF";
 const KEY_FULL = "PARTNER_FULL_COOKIE";
-const KEY_WM = "PARTNER_WM_NIKE";
 const TITLE = "音乐合伙人";
 const HOST = "https://interface.music.163.com";
 const COMMENT_OPEN = ["旋律很抓耳","编曲层次丰富","副歌很有记忆点","整体完成度很高","节奏很舒服","人声质感不错","前奏一响就被吸引","这首的氛围感拉满","越听越有味道","制作很精良","和声处理得细腻","鼓点恰到好处","歌词写得很走心","转音处理得很自然","尾奏收得漂亮"];
@@ -55,13 +54,11 @@ function songCommentedList() {
 async function publishReview(auth, work) {
   if (!work || !work.resourceId) return " 歌曲评论失败 无歌曲ID";
   if (songCommentedList().indexOf(songCommentedId(work.resourceId)) >= 0) return " 歌曲评论已发过";
-  const checkToken = cookieVal(auth.cookie, "WM_NIKE");
   try {
     const content = nextReview();
-    // iOS App 不下发 WM_NIKE；weapi 通道无需 checkToken 也可发（00:17 实测评论已发）
-    const payload = { threadId: "R_SO_4_" + work.resourceId, content };
-    if (checkToken) payload.checkToken = checkToken;
-    const cr = await weapiPost(auth, "https://music.163.com/weapi/resource/comments/add", payload);
+    const cr = await weapiPost(auth, "https://music.163.com/weapi/resource/comments/add", {
+      threadId: "R_SO_4_" + work.resourceId, content,
+    });
     if (cr.code === 8821) throw new Error("乐评需要行为验证码(8821)，已停止");
     if (cr.code === 200) {
       const cid = cr.comment && (cr.comment.commentId || cr.comment.id);
@@ -95,7 +92,7 @@ function parseCfg(arg) {
   return {
     score: Math.min(5, Math.max(1, get("score", 3))),
     extra: Math.min(15, Math.max(0, get("extra", 5))),
-    wait: Math.min(30, Math.max(2, get("wait", 8))),
+    wait: 17,
     comment: get("comment", 1) !== 0,
     signOnly: arg.indexOf("signonly") >= 0,
     debug: arg.indexOf("debug") >= 0,
@@ -124,12 +121,6 @@ function finish(result) {
 }
 
 function savePair(cookieStr) {
-  const wm = cookieVal(cookieStr, "WM_NIKE");
-  if (wm && wm !== ($persistentStore.read(KEY_WM) || "")) {
-    $persistentStore.write(wm, KEY_WM);
-    if (typeof $notification !== "undefined")
-      $notification.post("网易云" + TITLE, "WM_NIKE 已捕获", "歌曲评论校验字段已就绪");
-  }
   const u = (String(cookieStr).match(/MUSIC_U=([^;,\s]+)/) || [])[1];
   if (!u) return;
   const csrf = (String(cookieStr).match(/__csrf=([^;,\s]+)/) || [])[1];
@@ -161,8 +152,6 @@ function getAuth() {
   let cookie = full && full.indexOf(u) >= 0 ? full
     : (u ? "MUSIC_U=" + u : "");
   if (cookie && csrf && cookie.indexOf("__csrf=") < 0) cookie += "; __csrf=" + csrf;
-  const wm = $persistentStore.read(KEY_WM) || "";
-  if (cookie && wm && cookie.indexOf("WM_NIKE=") < 0) cookie += "; WM_NIKE=" + wm;
   return { u, csrf, cookie };
 }
 
