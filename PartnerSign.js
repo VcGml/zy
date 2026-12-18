@@ -177,12 +177,12 @@ async function run() {
   try {
     const hist = await eapiPost(auth, "/api/vipnewcenter/app/level/user/checkin/history/detail", {});
     const d = (hist && hist.data) || {};
-    lines.push("黑胶乐签 code=" + (hist && hist.code) + (d.monthCheckInTotalDay != null ? " 本月打卡" + d.monthCheckInTotalDay + "天" : "") +
+    lines.push("黑胶乐签 " + ((hist && hist.code) === 200 ? "已签到" : "code=" + (hist && hist.code)) + (d.monthCheckInTotalDay != null ? " 本月打卡" + d.monthCheckInTotalDay + "天" : "") +
                ((hist && hist.code) !== 200 ? " " + ((hist && (hist.message || hist.msg)) || "") : ""));
     const vip = await weapiPost(auth, "https://music.163.com/weapi/music-vip-membership/client/vip/info", {});
-    lines.push("会员中心签到 code=" + (vip && vip.code));
+    lines.push("会员中心 " + ((vip && vip.code) === 200 ? "已签到" : "code=" + (vip && vip.code)));
     const prize = await eapiPost(auth, "/api/vipnewcenter/app/level/user/checkin/month-prize/list", {});
-    lines.push("黑胶月签奖励 code=" + (prize && prize.code));
+    lines.push("黑胶月签奖励 " + ((prize && prize.code) === 200 ? "已领取/正常" : "code=" + (prize && prize.code)));
   } catch (e) { lines.push("黑胶乐签 失败 " + e.message); }
 
   if (CFG.debug) {
@@ -300,7 +300,7 @@ async function uploadPic(auth, picUrl, lines) {
   const alloc = await weapiPost(auth, "https://music.163.com/weapi/nos/token/alloc",
     { bucket: "yyimgs", ext: "jpg", filename: "cover.jpg", local: false, nos_product: 0, type: "image" });
   const r = alloc.result || alloc.data || {};
-  lines.push("配图凭证 code=" + alloc.code + " docId=" + (r.docId || "-"));
+  lines.push("配图凭证 " + (alloc.code === 200 ? "成功" : "code=" + alloc.code) + " docId=" + (r.docId || "-"));
   if (!r.token || !r.objectKey) return null;
   const up = await httpRaw({ method: "post",
     url: "https://nosup-hz1.127.net/yyimgs/" + r.objectKey + "?offset=0&complete=true&version=1.0",
@@ -308,7 +308,7 @@ async function uploadPic(auth, picUrl, lines) {
     body: bytes, "binary-body": true, timeout: 30 });
   lines.push("配图上传 status=" + (up.resp && up.resp.status));
   const info = await eapiPost(auth, "/api/upload/event/img/v1", { imgId: r.docId });
-  lines.push("配图信息 code=" + info.code + " " + JSON.stringify(info).slice(0, 120));
+  lines.push("配图信息 " + (info.code === 200 ? "成功" : "code=" + info.code) + " " + JSON.stringify(info).slice(0, 120));
   return info.picInfo || info.data || null;
 }
 
