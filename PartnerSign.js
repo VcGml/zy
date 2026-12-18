@@ -304,13 +304,16 @@ async function uploadPic(auth, picUrl, lines) {
     headers: { "x-nos-token": r.token, "Content-Type": "image/jpeg" },
     body: bytes, "binary-body": true, timeout: 30 });
   lines.push("配图上传 status=" + (up.resp && up.resp.status));
-  const raw = await httpRaw({ url: "https://music.163.com/upload/event/img/v1?imgId=" + r.docId,
-    headers: { "Cookie": auth.cookie, "Referer": "https://music.163.com/" }, timeout: 20 });
-  let info = null;
-  try { info = JSON.parse(raw.body); } catch (e) {}
-  lines.push("配图信息 " + (info && info.code === 200 ? "成功" : "code=" + (info && info.code)) +
-             " " + String(raw.body).slice(0, 120));
-  return (info && (info.picInfo || info.data)) || { originId: r.docId, originIdStr: String(r.docId), picId: r.docId, url: picUrl };
+  // 生成 picInfo 走 eapi，参数是 imgid + format（不是 GET ?imgId=）
+  const info = await eapiPost(auth, "/api/upload/event/img/v1",
+    { imgid: String(r.docId), format: "jpeg" });
+  const pi = info && info.picInfo;
+  lines.push("配图信息 " + (info && info.code === 200 && pi ? "成功" : "code=" + (info && info.code)) +
+             (pi ? " originId=" + pi.originId : " " + JSON.stringify(info).slice(0, 120)));
+  if (!pi) return null;
+  // pics 只带服务端认的四个字段
+  return { originId: pi.originId, squareId: pi.squareId,
+           rectangleId: pi.rectangleId, format: "jpeg" };
 }
 
 function ensureCsrf(auth, lines) {
