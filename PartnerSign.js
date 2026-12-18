@@ -138,18 +138,6 @@ function savePair(cookieStr) {
 
 function captureFromRequest() {
   try {
-    const url = String($request.url || "");
-    if (url.indexOf("partner") >= 0) {
-      const path = url.replace(/^https:\/\/[^/]+/, "").split("?")[0];
-      let list = [];
-      try { list = JSON.parse($persistentStore.read("PARTNER_URLS") || "[]"); } catch (e) {}
-      if (list.indexOf(path) < 0) {
-        list.push(path);
-        $persistentStore.write(JSON.stringify(list.slice(-30)), "PARTNER_URLS");
-        if (typeof $notification !== "undefined")
-          $notification.post("网易云" + TITLE, "捕获合伙人接口", path);
-      }
-    }
     const h = $request.headers || {};
     Object.keys(h).forEach((k) => { if (k.toLowerCase() === "cookie") savePair(h[k]); });
   } catch (e) { console.log("capture: " + e); }
@@ -173,10 +161,6 @@ async function run() {
   const auth = getAuth();
   if (!auth.u) return { ok: false, lines: ["还没有 Cookie", "开启 MITM 后打开一次网易云音乐 App"] };
   const lines = [];
-  try {
-    const urls = JSON.parse($persistentStore.read("PARTNER_URLS") || "[]");
-    if (urls.length) lines.push("已捕获接口 " + urls.join(" | "));
-  } catch (e) {}
   const _push = lines.push.bind(lines);
   lines.push = (...items) => { items.forEach((i) => console.log("[合伙人] " + i)); return _push(...items); };
   await ensureCsrf(auth, lines);
@@ -306,14 +290,12 @@ async function run() {
 
 /* 合伙人歌曲推荐列表：尝试已知接口，提取歌曲 */
 async function getRecommendWorks(auth, lines) {
-  const paths = ["/api/music/partner/daily/task/get", "/api/music/partner/song/pick/right/get"];
+  const paths = ["/api/music/partner/daily/task/get"];
   for (const path of paths) {
     try {
       const r = await apiGet(auth, HOST + path);
       const works = extractWorks(r && r.data);
       if (r.code === 200 && works.length) return works;
-      lines.push("推荐列表 " + path + " code=" + r.code + " 首=" + works.length +
-        " 字段=" + (r.data && typeof r.data === "object" ? Object.keys(r.data).join(",") : typeof r.data));
     } catch (e) { lines.push("推荐列表失败 " + e.message); }
   }
   return [];
