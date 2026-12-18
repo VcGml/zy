@@ -149,7 +149,12 @@ async function run() {
       if (pic) lines.push("随机配图 " + pic);
     } catch (e) { lines.push("获取配图失败 " + e.message); }
     const sharePayload = { type: "song", msg: note, id: songId };
-    if (pic) { sharePayload.picUrl = pic; sharePayload.pics = JSON.stringify([pic]); }
+    if (pic) {
+      try {
+        const picInfo = await uploadPic(auth, pic, lines);
+        if (picInfo) sharePayload.pics = JSON.stringify([picInfo]);
+      } catch (e) { lines.push("配图上传失败 " + e.message); }
+    }
     let ev = await eapiPost(auth, "/api/note/share/friends/resource", sharePayload);
     // code=250 是分享风控，立刻换接口重试只会加重，不再重试
     if (ev.code !== 200 && ev.code !== 250)
@@ -277,6 +282,34 @@ function eapiPost(auth, apiPath, payload) {
       try { resolve(JSON.parse(body)); } catch (e) { reject(new Error("响应非JSON " + String(body).slice(0, 80))); }
     });
   });
+}
+
+
+function httpRaw(opts) {
+  return new Promise((resolve, reject) => {
+    $httpClient[opts.method || "get"](opts, (err, resp, body) => {
+      if (err) return reject(new Error(String(err)));
+      resolve({ resp, body });
+    });
+  });
+}
+async function uploadPic(auth, picUrl, lines) {
+  const img = await httpRaw({ url: picUrl, "binary-body": true, timeout: 20 });
+  const bytes = img.body;
+  lines.push("配图下载 " + (bytes && bytes.length ? bytes.length + "字节" : "无数据"));
+  const alloc = await weapiPost(auth, "https://music.163.com/weapi/nos/token/alloc",
+    { bucket: "yyimgs", ext: "jpg", filename: "cover.jpg", local: false, nos_product: 0, type: "image" });
+  const r = alloc.result || alloc.data || {};
+  lines.push("配图凭证 code=" + alloc.code + " docId=" + (r.docId || "-"));
+  if (!r.token || !r.objectKey) return null;
+  const up = await httpRaw({ method: "post",
+    url: "https://nosup-hz1.127.net/yyimgs/" + r.objectKey + "?offset=0&complete=true&version=1.0",
+    headers: { "x-nos-token": r.token, "Content-Type": "image/jpeg" },
+    body: bytes, "binary-body": true, timeout: 30 });
+  lines.push("配图上传 status=" + (up.resp && up.resp.status));
+  const info = await eapiPost(auth, "/api/upload/event/img/v1", { imgId: r.docId });
+  lines.push("配图信息 code=" + info.code + " " + JSON.stringify(info).slice(0, 120));
+  return info.picInfo || info.data || null;
 }
 
 function ensureCsrf(auth, lines) {
