@@ -237,6 +237,17 @@ function markCommented(resourceId) {
   $persistentStore.write(JSON.stringify(list.slice(-200)), KEY_COMMENTED);
 }
 
+/* 查歌曲评论区里有没有这条留言（确认评分同步是否落区） */
+async function commentVisible(auth, resourceId, content) {
+  try {
+    const r = await weapiPost(auth,
+      "https://music.163.com/weapi/v1/resource/comments/R_SO_4_" + resourceId,
+      { rid: resourceId, offset: 0, total: true, limit: 20 });
+    const list = [].concat(r.comments || [], r.hotComments || []);
+    return list.some((c) => c && c.content === content);
+  } catch (e) { return false; }
+}
+
 /* 单独调用歌曲评论接口发留言（评分接口 syncComment 实测不落评论区）
    评论间隔至少 30 秒；code=250 操作频繁时等 90 秒对同一首重试一次，
    仍失败则本次运行不再继续发评论，避免越刷越封。 */
@@ -247,6 +258,11 @@ async function postSongComment(auth, work, comment) {
   if (isCommented(work.resourceId)) return " 评论已发过";
   if (_commentRateLimited) return " 评论暂缓 code=250 操作频繁";
   try {
+    await sleep(2);
+    if (await commentVisible(auth, work.resourceId, comment)) {
+      markCommented(work.resourceId);
+      return " 评论已发";
+    }
     const waitMs = _lastCommentAt + 30000 - Date.now();
     if (_lastCommentAt && waitMs > 0) await sleep(Math.ceil(waitMs / 1000));
     _lastCommentAt = Date.now();
@@ -269,7 +285,24 @@ async function postSongComment(auth, work, comment) {
     }
     if (cr.code === 8821) throw new Error("评论需要行为验证码(8821)，已停止");
     if (cr.code === 250) _commentRateLimited = true;
-    if (cr.code === 200) { markCommented(work.resourceId); return " 评论已发"; }
+    if (cr.code === 200) {
+      await sleep(2);
+      if (await commentVisible(auth, work.resourceId, comment)) {
+        markCommented(work.resourceId);
+        return " 评论已发";
+      }
+      const er = await eapiPost(auth, "/api/resource/comments/add", {
+        threadId: "R_SO_4_" + work.resourceId, content: comment,
+      });
+      if (er.code === 200) {
+        await sleep(2);
+        if (await commentVisible(auth, work.resourceId, comment)) {
+          markCommented(work.resourceId);
+          return " 评论已发";
+        }
+      }
+      return " 评论未落区 code=" + er.code + " " + (er.message || er.msg || "");
+    }
     return " 评论失败 code=" + cr.code + " " + (cr.message || cr.msg || "");
   } catch (e) {
     if (String(e.message || e).indexOf("8821") >= 0) throw e;
@@ -293,7 +326,7 @@ async function doWork(auth, work, taskId, isExtra, lines) {
     taskId, workId: work.id, score: String(CFG.score),
     tags: tagSuffix.map((t) => CFG.score + "-" + t).join(","),
     customTags: "[]",
-    comment, syncYunCircle: "true", syncComment: "false", // 评论改走歌曲评论接口单独发，避免 syncComment 不生效
+    comment, syncYunCircle: "true", syncComment: "true", // 先靠评分同步，落不了区再单独发
     source: "mp-music-partner",
     // 额外评分：1=歌词 2=旋律 3=演唱
     extraScore: JSON.stringify({ "1": CFG.score, "2": CFG.score, "3": CFG.score }),
