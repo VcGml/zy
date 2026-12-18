@@ -137,17 +137,15 @@ async function run() {
         const like = await weapiPost(auth, "https://music.163.com/weapi/song/like/get", { uid });
         const ids = like.ids || [];
         if (ids.length) songId = String(ids[Math.floor(Math.random() * ids.length)]);
-        lines.push("红心歌曲共 " + ids.length + " 首，随机选 id=" + songId);
       }
     } catch (e) { lines.push("获取红心歌曲失败 " + e.message); }
     const pic = NOTE_IMG_B64;
-    lines.push("固定配图 头像图");
     const sharePayload = { type: "song", msg: note, id: songId };
     if (pic) {
       try {
         const picInfo = await uploadPic(auth, pic, lines);
         if (picInfo) sharePayload.pics = JSON.stringify([picInfo]);
-      } catch (e) { lines.push("配图上传失败 " + e.message); }
+      } catch (e) {}
     }
     let ev = await eapiPost(auth, "/api/note/share/friends/resource", sharePayload);
     // code=250 是分享风控，立刻换接口重试只会加重，不再重试
@@ -155,7 +153,6 @@ async function run() {
       ev = await weapiPost(auth, "https://music.163.com/weapi/share/friends/resource",
         sharePayload);
     const eid = ev.event && (ev.event.id || ev.event.eventId);
-    lines.push("笔记配图确认 " + JSON.stringify((ev.event && ev.event.pics) || []).slice(0, 160));
     lines.push("发布带音乐笔记 " + (ev.code === 200 ? "成功" : "code=" + ev.code + " " + (ev.message || ev.msg || "")) +
                " 笔记" + note.length + "字");
     if (eid) {
@@ -300,27 +297,21 @@ function b64Bytes(b64) {
 async function uploadPic(auth, picUrl, lines) {
   const bytes = picUrl.length > 500 ? b64Bytes(picUrl)
     : (await httpRaw({ url: picUrl, "binary-body": true, timeout: 20 })).body;
-  lines.push("配图下载 " + (bytes && bytes.length ? bytes.length + "字节" : "无数据"));
   const alloc = await weapiPost(auth, "https://music.163.com/weapi/nos/token/alloc",
     { bucket: "yyimgs", ext: "jpg", filename: "cover.jpg", local: false, nos_product: 0, type: "image" });
   const r = alloc.result || alloc.data || {};
-  lines.push("配图凭证 " + (alloc.code === 200 ? "成功" : "code=" + alloc.code) + " docId=" + (r.docId || "-"));
   if (!r.token || !r.objectKey) return null;
   const up = await httpRaw({ method: "post",
     url: "https://nosup-hz1.127.net/yyimgs/" + r.objectKey + "?offset=0&complete=true&version=1.0",
     headers: { "x-nos-token": r.token, "Content-Type": "image/jpeg" },
     body: bytes, "binary-body": true, timeout: 30 });
-  lines.push("配图上传 status=" + (up.resp && up.resp.status));
   // 生成 picInfo 走 eapi，参数是 imgid + format（不是 GET ?imgId=）
   const info = await eapiPost(auth, "/api/upload/event/img/v1",
     { imgid: String(r.docId), format: "jpeg" });
   const pi = info && info.picInfo;
-  lines.push("配图信息 " + (info && info.code === 200 && pi ? "成功" : "code=" + (info && info.code)) +
-             (pi ? " originId=" + pi.originId : " " + JSON.stringify(info).slice(0, 120)));
   if (!pi) return null;
   // pics 带完整 picInfo（含 originUrl/squareUrl/rectangleUrl），只带四个 id 字段时 App 里实际不显示图
   pi.format = pi.format || "jpeg";
-  lines.push("配图字段 " + Object.keys(pi).join(","));
   return pi;
 }
 
