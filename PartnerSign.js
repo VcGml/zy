@@ -112,6 +112,21 @@ async function run() {
   }
 
   if (CFG.signOnly) return { ok: true, lines };
+  // 1.5) 每日分享推荐一首歌曲（笔记写满20字），随后删除对应笔记
+  try {
+    const note = "今日推荐这首歌给大家，旋律动听歌词走心，越听越有感觉，值得单曲循环一整天。";
+    const ev = await weapiPost(auth, "https://music.163.com/weapi/share/friends/resource",
+      { type: "song", msg: note, id: "65528" });
+    const eid = ev.event && (ev.event.id || ev.event.eventId);
+    lines.push("分享推荐歌曲 " + (ev.code === 200 ? "成功" : "code=" + ev.code + " " + (ev.message || ev.msg || "")) +
+               " 笔记" + note.length + "字");
+    if (eid) {
+      await sleep(2);
+      const del = await weapiPost(auth, "https://music.163.com/weapi/event/delete", { id: eid });
+      lines.push("删除分享笔记 " + (del.code === 200 ? "成功" : "code=" + del.code));
+    }
+  } catch (e) { lines.push("分享推荐歌曲 失败 " + e.message); }
+
   if (CFG.debug) {
     lines.unshift("Cookie: MUSIC_U " + (auth.u ? "有(" + auth.u.length + "字符)" : "无") +
                   " / __csrf " + (auth.csrf ? "有" : "无"));
