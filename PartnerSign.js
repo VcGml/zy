@@ -173,17 +173,13 @@ async function run() {
   } catch (e) { lines.push("发布带音乐笔记 失败 " + e.message); }
 
 
-  // 1.6) 黑胶乐签（月签打卡）
+  // 1.6) 黑胶乐签/会员签到（合并为一项，避免重复签到）
   try {
-    const hist = await eapiPost(auth, "/api/vipnewcenter/app/level/user/checkin/history/detail", {});
-    const d = (hist && hist.data) || {};
-    lines.push("黑胶乐签 " + ((hist && hist.code) === 200 ? "已签到" : "code=" + (hist && hist.code)) + (d.monthCheckInTotalDay != null ? " 本月打卡" + d.monthCheckInTotalDay + "天" : "") +
-               ((hist && hist.code) !== 200 ? " " + ((hist && (hist.message || hist.msg)) || "") : ""));
     const vip = await weapiPost(auth, "https://music.163.com/weapi/music-vip-membership/client/vip/info", {});
-    lines.push("会员中心 " + ((vip && vip.code) === 200 ? "已签到" : "code=" + (vip && vip.code)));
     const prize = await eapiPost(auth, "/api/vipnewcenter/app/level/user/checkin/month-prize/list", {});
-    lines.push("黑胶月签奖励 " + ((prize && prize.code) === 200 ? "已领取/正常" : "code=" + (prize && prize.code)));
-  } catch (e) { lines.push("黑胶乐签 失败 " + e.message); }
+    const ok = (vip && vip.code) === 200 || (prize && prize.code) === 200;
+    lines.push("黑胶乐签/会员 " + (ok ? "已签到" : "code=" + (vip && vip.code)));
+  } catch (e) { lines.push("黑胶乐签/会员 失败 " + e.message); }
 
   if (CFG.debug) {
     lines.unshift("Cookie: MUSIC_U " + (auth.u ? "有(" + auth.u.length + "字符)" : "无") +
@@ -313,7 +309,7 @@ async function uploadPic(auth, picUrl, lines) {
   try { info = JSON.parse(raw.body); } catch (e) {}
   lines.push("配图信息 " + (info && info.code === 200 ? "成功" : "code=" + (info && info.code)) +
              " " + String(raw.body).slice(0, 120));
-  return info && (info.picInfo || info.data) || null;
+  return (info && (info.picInfo || info.data)) || { originId: r.docId, originIdStr: String(r.docId), picId: r.docId, url: picUrl };
 }
 
 function ensureCsrf(auth, lines) {
