@@ -98,6 +98,8 @@ async function run() {
   const auth = getAuth();
   if (!auth.u) return { ok: false, lines: ["还没有 Cookie", "开启 MITM 后打开一次网易云音乐 App"] };
   const lines = [];
+  const _push = lines.push.bind(lines);
+  lines.push = (...items) => { items.forEach((i) => console.log("[合伙人] " + i)); return _push(...items); };
   await ensureCsrf(auth, lines);
 
   // 1) 签到（每日 + 云贝，已签到返回 -2 属正常）
