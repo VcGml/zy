@@ -307,9 +307,13 @@ async function uploadPic(auth, picUrl, lines) {
     headers: { "x-nos-token": r.token, "Content-Type": "image/jpeg" },
     body: bytes, "binary-body": true, timeout: 30 });
   lines.push("配图上传 status=" + (up.resp && up.resp.status));
-  const info = await eapiPost(auth, "/api/upload/event/img/v1", { imgId: r.docId });
-  lines.push("配图信息 " + (info.code === 200 ? "成功" : "code=" + info.code) + " " + JSON.stringify(info).slice(0, 120));
-  return info.picInfo || info.data || null;
+  const raw = await httpRaw({ url: "https://music.163.com/upload/event/img/v1?imgId=" + r.docId,
+    headers: { "Cookie": auth.cookie, "Referer": "https://music.163.com/" }, timeout: 20 });
+  let info = null;
+  try { info = JSON.parse(raw.body); } catch (e) {}
+  lines.push("配图信息 " + (info && info.code === 200 ? "成功" : "code=" + (info && info.code)) +
+             " " + String(raw.body).slice(0, 120));
+  return info && (info.picInfo || info.data) || null;
 }
 
 function ensureCsrf(auth, lines) {
