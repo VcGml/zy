@@ -73,7 +73,11 @@ function savePair(cookieStr) {
   const csrf = (String(cookieStr).match(/__csrf=([^;,\s]+)/) || [])[1];
   const old = $persistentStore.read(KEY_U) || "";
   $persistentStore.write(u, KEY_U);
-  if (String(cookieStr).length > 60) $persistentStore.write(String(cookieStr), KEY_FULL);
+  // 只保留字段最全的那份 Cookie，避免短 Cookie 覆盖掉 App 的设备标识
+  const oldFull = $persistentStore.read(KEY_FULL) || "";
+  if (String(cookieStr).length > 60 &&
+      (oldFull.indexOf(u) < 0 || String(cookieStr).length >= oldFull.length))
+    $persistentStore.write(String(cookieStr), KEY_FULL);
   if (csrf) $persistentStore.write(csrf, KEY_CSRF);
   if (u !== old && typeof $notification !== "undefined")
     $notification.post("网易云" + TITLE, "Cookie 已更新", "每天 08:10 自动听歌评分评论签到");
@@ -92,8 +96,9 @@ function getAuth() {
   const u = (arg.match(/MUSIC_U=([^;,\s]+)/) || [])[1] || $persistentStore.read(KEY_U) || "";
   const csrf = (arg.match(/__csrf=([^;,\s]+)/) || [])[1] || $persistentStore.read(KEY_CSRF) || "";
   const full = $persistentStore.read(KEY_FULL) || "";
-  const cookie = full && full.indexOf(u) >= 0 ? full
-    : (u ? "MUSIC_U=" + u + (csrf ? "; __csrf=" + csrf : "") : "");
+  let cookie = full && full.indexOf(u) >= 0 ? full
+    : (u ? "MUSIC_U=" + u : "");
+  if (cookie && csrf && cookie.indexOf("__csrf=") < 0) cookie += "; __csrf=" + csrf;
   return { u, csrf, cookie };
 }
 
@@ -106,6 +111,8 @@ async function run() {
   const _push = lines.push.bind(lines);
   lines.push = (...items) => { items.forEach((i) => console.log("[合伙人] " + i)); return _push(...items); };
   await ensureCsrf(auth, lines);
+  lines.push("Cookie 字段 " + auth.cookie.split(";").filter(Boolean).length + " 个" +
+             (auth.cookie.split(";").filter(Boolean).length > 2 ? "（含设备标识）" : "（仅 MUSIC_U/__csrf，建议打开一次 App 重抓）"));
 
   // 1) 签到（每日 + 云贝，已签到返回 -2 属正常）
   for (const [name, url, payload] of [
@@ -144,7 +151,8 @@ async function run() {
     const sharePayload = { type: "song", msg: note, id: songId };
     if (pic) sharePayload.pics = JSON.stringify([{ url: pic }]);
     let ev = await eapiPost(auth, "/api/note/share/friends/resource", sharePayload);
-    if (ev.code !== 200)
+    // code=250 是分享风控，立刻换接口重试只会加重，不再重试
+    if (ev.code !== 200 && ev.code !== 250)
       ev = await weapiPost(auth, "https://music.163.com/weapi/share/friends/resource",
         sharePayload);
     const eid = ev.event && (ev.event.id || ev.event.eventId);
@@ -286,7 +294,8 @@ function ensureCsrf(auth, lines) {
         const csrf = (setCookie.match(/__csrf=([^;,\s]+)/) || [])[1];
         if (csrf) {
           auth.csrf = csrf;
-          auth.cookie = "MUSIC_U=" + auth.u + "; __csrf=" + csrf;
+          // 把 __csrf 追加到完整 Cookie 上，不要丢掉 App 的设备标识字段
+          if (auth.cookie.indexOf("__csrf=") < 0) auth.cookie += "; __csrf=" + csrf;
           $persistentStore.write(csrf, KEY_CSRF);
           lines.push("已自动补齐 __csrf");
         } else lines.push("未能补齐 __csrf，weapi 可能失败");
