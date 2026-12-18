@@ -134,16 +134,16 @@ async function run() {
       ev = await weapiPost(auth, "https://music.163.com/weapi/share/friends/resource",
         { type: "song", msg: note, id: songId });
     const eid = ev.event && (ev.event.id || ev.event.eventId);
-    lines.push("分享推荐歌曲 " + (ev.code === 200 ? "成功" : "code=" + ev.code + " " + (ev.message || ev.msg || "")) +
+    lines.push("发布带音乐笔记 " + (ev.code === 200 ? "成功" : "code=" + ev.code + " " + (ev.message || ev.msg || "")) +
                " 笔记" + note.length + "字");
     if (eid) {
       await sleep(2);
       let del = await eapiPost(auth, "/api/event/delete", { id: eid });
       if (del.code !== 200)
         del = await weapiPost(auth, "https://music.163.com/weapi/event/delete", { id: eid });
-      lines.push("删除分享笔记 " + (del.code === 200 ? "成功" : "code=" + del.code));
+      lines.push("删除笔记 " + (del.code === 200 ? "成功" : "code=" + del.code));
     }
-  } catch (e) { lines.push("分享推荐歌曲 失败 " + e.message); }
+  } catch (e) { lines.push("发布带音乐笔记 失败 " + e.message); }
 
 
   // 1.6) 黑胶乐签（月签打卡）
