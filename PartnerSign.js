@@ -14,6 +14,7 @@
 
 const KEY_U = "PARTNER_MUSIC_U";
 const KEY_CSRF = "PARTNER_CSRF";
+const KEY_FULL = "PARTNER_FULL_COOKIE";
 const TITLE = "音乐合伙人";
 const HOST = "https://interface.music.163.com";
 const COMMENT_OPEN = ["旋律很抓耳","编曲层次丰富","副歌很有记忆点","整体完成度很高","节奏很舒服","人声质感不错","前奏一响就被吸引","这首的氛围感拉满","越听越有味道","制作很精良","和声处理得细腻","鼓点恰到好处","歌词写得很走心","转音处理得很自然","尾奏收得漂亮"];
@@ -72,6 +73,7 @@ function savePair(cookieStr) {
   const csrf = (String(cookieStr).match(/__csrf=([^;,\s]+)/) || [])[1];
   const old = $persistentStore.read(KEY_U) || "";
   $persistentStore.write(u, KEY_U);
+  if (String(cookieStr).length > 60) $persistentStore.write(String(cookieStr), KEY_FULL);
   if (csrf) $persistentStore.write(csrf, KEY_CSRF);
   if (u !== old && typeof $notification !== "undefined")
     $notification.post("网易云" + TITLE, "Cookie 已更新", "每天 08:10 自动听歌评分评论签到");
@@ -89,7 +91,10 @@ function getAuth() {
   const arg = typeof $argument === "string" ? $argument : "";
   const u = (arg.match(/MUSIC_U=([^;,\s]+)/) || [])[1] || $persistentStore.read(KEY_U) || "";
   const csrf = (arg.match(/__csrf=([^;,\s]+)/) || [])[1] || $persistentStore.read(KEY_CSRF) || "";
-  return { u, csrf, cookie: u ? "MUSIC_U=" + u + (csrf ? "; __csrf=" + csrf : "") : "" };
+  const full = $persistentStore.read(KEY_FULL) || "";
+  const cookie = full && full.indexOf(u) >= 0 ? full
+    : (u ? "MUSIC_U=" + u + (csrf ? "; __csrf=" + csrf : "") : "");
+  return { u, csrf, cookie };
 }
 
 const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
