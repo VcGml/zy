@@ -31,6 +31,35 @@ function nextComment() {
   return COMMENT_OPEN[Date.now() % COMMENT_OPEN.length] + "，不错的一首歌。";
 }
 
+/* 乐评：与评分留言分开，单独发到歌曲评论区，篇幅更长 */
+function nextReview() {
+  const a = COMMENT_OPEN[Math.floor(Math.random()*COMMENT_OPEN.length)];
+  const b = COMMENT_MID[Math.floor(Math.random()*COMMENT_MID.length)];
+  const c = COMMENT_MID[Math.floor(Math.random()*COMMENT_MID.length)];
+  const d = COMMENT_END[Math.floor(Math.random()*COMMENT_END.length)];
+  return "认真听完这首歌，" + a + "，" + b + "。尤其是副歌部分，" + c +
+         "，整首歌的情绪推进很完整，听完之后还会在脑子里回响，" + d;
+}
+function cookieVal(cookie, name) {
+  const m = String(cookie || "").match(new RegExp("(?:^|;\\s*)" + name + "=([^;]*)"));
+  return m ? m[1] : "";
+}
+async function publishReview(auth, work) {
+  if (!work || !work.resourceId) return " 乐评失败 无歌曲ID";
+  try {
+    const cr = await weapiPost(auth, "https://music.163.com/weapi/resource/comments/add", {
+      threadId: "R_SO_4_" + work.resourceId, content: nextReview(),
+      checkToken: cookieVal(auth.cookie, "WM_NIKE"),
+    });
+    if (cr.code === 8821) throw new Error("乐评需要行为验证码(8821)，已停止");
+    return cr.code === 200 ? " 乐评已发"
+      : " 乐评失败 code=" + cr.code + " " + (cr.message || cr.msg || "");
+  } catch (e) {
+    if (String(e.message || e).indexOf("8821") >= 0) throw e;
+    return " 乐评失败 " + e.message;
+  }
+}
+
 const isPanel = typeof $argument === "string" && ($argument.indexOf("panel") >= 0 || $argument.indexOf("manual") >= 0);
 const CFG = parseCfg(typeof $argument === "string" ? $argument : "");
 
@@ -250,8 +279,9 @@ async function doWork(auth, work, taskId, isExtra, lines) {
   } catch (e) { antispamText = " 预检失败"; }
   const r = await weapiPost(auth, HOST + "/weapi/music/partner/work/evaluate", payload);
   const accepted = r.code === 200 && r.data && r.data.evaluateRes === true;
+  const reviewText = accepted ? await publishReview(auth, work) : "";
   lines.push((accepted ? "✓ " : "✗ ") + (work.name || work.id) + " " + CFG.score + "星" +
-             (accepted ? " 评论已同步" : "") + antispamText + (accepted ? "" : " code=" + r.code + " " + (r.message || r.msg || "")));
+             (accepted ? " 评论已同步" : "") + reviewText + antispamText + (accepted ? "" : " code=" + r.code + " " + (r.message || r.msg || "")));
   if (r.code === 8821) throw new Error("需要行为验证码(8821)，已停止");
   return accepted;
 }
